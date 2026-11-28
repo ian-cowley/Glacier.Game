@@ -110,6 +110,35 @@ public class Program
         double queriesPerSec = (double)entityCount * iterations / swQuery.Elapsed.TotalSeconds;
         Console.WriteLine($"[ECS SoA Query]:       {swQuery.Elapsed.TotalMilliseconds:F2} ms for {iterations:N0} runs | {msPerQuery:F4} ms/run | Throughput: {queriesPerSec / 1e6:F2} Million entities/sec (Checksum: {sum:E2})");
 
+        // 4. 16-Wide AVX-512 AABB Collision Checks (100,000 targets)
+        Console.WriteLine("\n--- 4. AVX-512 16-Wide AABB Collision Check (100,000 Targets) ---");
+        const int targetCount = 100_000;
+        var minX = new float[targetCount];
+        var maxX = new float[targetCount];
+        var minY = new float[targetCount];
+        var maxY = new float[targetCount];
+        var mask = new ushort[(targetCount + 15) / 16];
+        for (int i = 0; i < targetCount; i++)
+        {
+            minX[i] = (float)(rng.NextDouble() * 1920.0);
+            maxX[i] = minX[i] + 10f;
+            minY[i] = (float)(rng.NextDouble() * 1080.0);
+            maxY[i] = minY[i] + 10f;
+        }
+
+        for (int w = 0; w < 50; w++)
+            CollisionKernels.CheckCollisionsAvx512(minX, maxX, minY, maxY, 500f, 550f, 500f, 550f, mask);
+
+        var swCol = System.Diagnostics.Stopwatch.StartNew();
+        for (int it = 0; it < iterations; it++)
+        {
+            CollisionKernels.CheckCollisionsAvx512(minX, maxX, minY, maxY, 500f, 550f, 500f, 550f, mask);
+        }
+        swCol.Stop();
+        double msPerCol = swCol.Elapsed.TotalMilliseconds / iterations;
+        double checksPerSec = (double)targetCount * iterations / swCol.Elapsed.TotalSeconds;
+        Console.WriteLine($"[AVX-512 AABB Col]:    {swCol.Elapsed.TotalMilliseconds:F2} ms for {iterations:N0} runs | {msPerCol:F4} ms/run | Throughput: {checksPerSec / 1e6:F2} Million targets/sec");
+
         Console.WriteLine("\n===============================================================================");
         Console.WriteLine("  GLACIER.GAME PHYSICAL BENCHMARK COMPLETE");
         Console.WriteLine("===============================================================================\n");

@@ -1,104 +1,88 @@
-![Glacier.Game Banner](assets/banner.jpg)
+![Glacier.Game](assets/banner.jpg)
 
-# 🎮 Glacier.Game
+# Glacier.Game
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-purple.svg)](https://dotnet.microsoft.com/)
-[![Native AOT](https://img.shields.io/badge/Native%20AOT-Ready-brightgreen.svg)](https://learn.microsoft.com/dotnet/core/deploying/native-aot/)
-[![NuGet Version](https://img.shields.io/nuget/v/Glacier.Game.svg)](https://www.nuget.org/packages/Glacier.Game/)
-[![Ecosystem](https://img.shields.io/badge/Glacier-Ecosystem-blue)](https://github.com/ian-cowley)
-[![Website](https://img.shields.io/badge/Website-glaciersoftware.dev-66fcf1.svg)](https://glaciersoftware.dev/)
-[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Support-orange.svg?logo=buy-me-a-coffee)](https://buymeacoffee.com/glaciersoftware)
+**AOT-compatible 2D game, physics, and simulation engine for .NET 10 with archetype ECS, AVX-512 SIMD kernels, spatial hash collision, and direct GPU/tensor interop.**
 
-> **High-Performance Data-Oriented 2D ECS Game Engine for C# .NET 10 Native AOT**
+*Part of the [Glacier Ecosystem](https://github.com/spuri2000/Glacier.Game) (`v1.2.1` | Zero-Allocation SoA ECS | `Glacier.Desktop` + `Glacier.Graphics` HAL)*
 
-`Glacier.Game` is a data-oriented game engine engineered in 100% pure C# for .NET 10. It combines a 64-byte cache-aligned Entity Component System (ECS) with AVX-512 / AVX2 / AdvSimd collision and physics kernels, native `Glacier.Windowing` Direct3D 12 / Vulkan / Software swapchain presentation, `Glacier.Graphics` rasterization, and low-latency WASAPI audio streaming.
+## Overview
 
----
+`Glacier.Game` combines an archetype Structure-of-Arrays (SoA) Entity Component System with explicit AVX-512/AVX2 physics and AABB collision kernels, sub-3 ms audio mixing and windowing from `Glacier.Desktop`, and direct render presentation through `Glacier.Graphics`. Simulation state moves directly between `World` archetypes, `Glacier.Polaris` DataFrames, `Glacier.Tensor` arrays, and `Glacier.Gpu` buffers without serialization layers.
 
-## 1. Why Glacier.Game? Replacing Python Pygame
+### Key Capabilities
 
-1. **Cache-Aligned Entity Component System (ECS)**: Components are stored in 64-byte-aligned unmanaged Struct-of-Arrays (`ArchetypeTable`) columns, streaming into SIMD lanes without GC heap pressure.
-2. **Multi-Archetype Zero-Allocation Queries**: `foreach (var chunk in world.Query<Position2D, Velocity2D>())` enumerates every matching archetype table via `ref struct` spans with zero allocations.
-3. **SIMD Collision & Physics Kernels**: Evaluates 16 Axis-Aligned Bounding Box (AABB) intersections concurrently via `Vector512<float>` (with AVX2 and ARM64 AdvSimd paths), paired with `SpatialGrid2D` broadphase partitioning.
-4. **Pure C# Native HAL & Audio**: Zero Silk.NET / GLFW / SDL2 native wrapper DLLs; windowing, swapchains, raw input, and WASAPI audio run directly through `Glacier.Windowing`.
+- **64-Byte Aligned Archetype ECS**: `World` and `ArchetypeTable` group entities by component signature into contiguous, 64-byte aligned unmanaged arrays with `ObjectDisposedException` guards and zero-allocation `Query<T1, ...>()` chunk iteration.
+- **SIMD Physics & Collision Kernels**: `PhysicsKernels.IntegrateEuler` and `SimdPhysicsSystem` integrate position, velocity, and boundary bounce across contiguous component arrays, while `CollisionSystem` pairs `SpatialGrid2D` broadphase hashing with `CollisionKernels.CheckCollisionsAvx512`.
+- **Native Windowing, Input & Audio**: `GameEngine` wires `Glacier.Desktop` windows, swapchains, input state (`Input`, `MousePosition`, `IsLeftMouseDown`, `IsRightMouseDown`, `KeyDown`), and 48 kHz stereo `AudioManager` mixing with `Glacier.Graphics` sprite batching (`SpriteBatch`).
+- **Telemetry & RL Interop**: `PolarisExtensions` exports/imports `[EntityId, X, Y, Vx, Vy]` state to/from `DataFrame`, and `TensorExtensions` exposes `[N, 4]` observation tensors and `[N, 2]` action tensors backed by `Glacier.Tensor` and `Glacier.Gpu` (`GpuGameBridge`).
 
----
+## Visual Showcase
 
-## 🖼️ Visual Gallery: Real Rendered Physics & ECS Simulation
-
-| 25,000-Particle Gravitational Vortex (240Hz) | Spatial Hash Partitioning & Elastic Collisions |
+| Particle Vortex Stress Simulation | Spatial Hash Broadphase & SIMD Narrowphase |
 | :---: | :---: |
-| ![Particle Vortex](docs/images/demo_particle_vortex.png) | ![Spatial Hash Collision](docs/images/demo_spatial_collision.png) |
-| *Orbital gravitational vortex simulated via AVX-512 physics with velocity-gradient shading* | *Broadphase spatial hash grid with narrowphase world-space AABB intersection checks* |
+| ![Particle Vortex Demo](docs/images/demo_particle_vortex.png) | ![Spatial Collision Demo](docs/images/demo_spatial_collision.png) |
 
----
-
-## 2. Quickstart API
+## Quick Start
 
 ```csharp
+using Glacier.Desktop.Windowing;
 using Glacier.Game.Core;
 using Glacier.Game.Physics;
-using Glacier.Game.Rendering;
 
-using var engine = new GameEngine(new WindowConfig("Glacier Game", 1920, 1080));
+using var engine = new GameEngine(new WindowConfig
+{
+    Title = "Glacier.Game Simulation",
+    Width = 1280,
+    Height = 720,
+    FixedTimeStepHz = 60
+});
 
-// Register ECS Physics System
-engine.World.AddSystem(new SimdPhysicsSystem(0f, 1920f, 0f, 1080f));
-
-// Spawn 100,000 entities into contiguous 64-byte-aligned SoA memory arrays
-for (int i = 0; i < 100_000; i++)
+for (int i = 0; i < 10_000; i++)
 {
     engine.World.CreateEntity(
-        new Position2D(Random.Shared.NextSingle() * 1920f, Random.Shared.NextSingle() * 1080f),
-        new Velocity2D(1.5f, -0.8f),
-        new AABB2D(-2f, -2f, 2f, 2f),
-        Color32.Cyan
-    );
+        new Position2D(100f + (i % 100) * 8f, 100f + (i / 100) * 5f),
+        new Velocity2D(40f, -25f));
 }
 
-// Run fixed-timestep simulation and swapchain presentation loop
+engine.AddSystem(new SimdPhysicsSystem(0f, 1280f, 0f, 720f, restitution: 0.95f));
 engine.Run();
 ```
 
----
+For headless stepping or automated tests, construct `GameEngine` with `Headless = true` in `WindowConfig` and advance frames with `engine.Step(1f / 60f)`.
 
-## 3. Ecosystem Cross-References
+## Measured Performance
 
-- **[Glacier Ecosystem Website](https://glaciersoftware.dev/)**: Unified .NET 10 high-performance architecture overview.
-- **[Glacier.Windowing](https://github.com/ian-cowley/Glacier.Windowing)**: Native OS windowing, D3D12/Vulkan/Software swapchains, and WASAPI audio.
-- **[Glacier.Graphics](https://github.com/ian-cowley/Glacier.Graphics)**: Pure C# 2D vector, text, and raster engine.
-- **[Glacier.Polaris](https://github.com/ian-cowley/Glacier.Polaris)**: Columnar DataFrame telemetry export/import via `PolarisExtensions`.
-- **[Glacier.Tensor](https://github.com/ian-cowley/Glacier.Tensor)**: Zero-copy RL observation & action tensor extraction via `TensorExtensions`.
+Measured on Windows 11 (`AMD Ryzen AI 9 HX 370`, `.NET 10.0.15` Release x64) via `Glacier.Game.Benchmarks --standalone`:
 
----
+| Workload | Entities / Targets | Time / Step | Throughput |
+| :--- | :---: | :---: | :---: |
+| AVX-512 Euler Integration (`PhysicsKernels.IntegrateEuler`) | 250,000 | `0.0545 ms` | `4,590.31M entities/s` |
+| 64-Byte Aligned ECS Archetype Physics (`SimdPhysicsSystem`) | 250,000 | `0.0768 ms` | `3,254.10M entities/s` |
+| ECS SoA Multi-Archetype `Query` Traversal | 250,000 | `0.1571 ms` | `1,591.46M entities/s` |
+| AVX-512 16-Wide AABB Collision (`CollisionKernels.CheckCollisionsAvx512`) | 100,000 | `0.0123 ms` | `8,153.15M targets/s` |
 
-## 🆕 What's New in v1.1.0
+See [docs/benchmarks.md](docs/benchmarks.md) for the exact command and full output.
 
-- **Multi-Archetype Zero-Allocation ECS Queries** — `Query<T...>` now enumerates all matching `ArchetypeTable` chunks (`ArchetypeChunk<T...>`) via a stack-only `ref struct` enumerator (`TotalCount`), ensuring `SimdPhysicsSystem`, `CollisionSystem`, `AudioSystem`, and `GameEngine.Render` process every matching entity across heterogeneous archetypes.
-- **Exact Narrowphase World-Space AABB Intersection in `CollisionSystem`** — `CollisionSystem` now performs true world-space AABB overlap verification (`pos + box`) on broadphase `SpatialGrid2D` candidates with hash-bucket deduplication and dynamic entity-ID capacity growth.
-- **Universal `ISwapchain` Backbuffer Copy** — `GlacierGraphicsGameRenderer.Present()` copies rendered RGBA frames to all CPU-mapped `ISwapchain` backends (including `D3D12Swapchain` and `SoftwareSwapchain`).
-- **Upgraded to `Glacier.Windowing 1.1.0`, `Glacier.Graphics 1.1.0`, `Glacier.Polaris 1.1.0`, `Glacier.Tensor 1.1.0`, and `Glacier.Gpu 1.1.0`** with `<IsAotCompatible>true</IsAotCompatible>`, `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`, and zero transitive NuGet vulnerabilities.
+## Building & Testing
 
----
+```bash
+dotnet build Glacier.Game.slnx -c Release
+dotnet test Glacier.Game.slnx -c Release
+dotnet run --project benchmarks/Glacier.Game.Benchmarks/Glacier.Game.Benchmarks.csproj -c Release -- --standalone
+```
 
-## Credits
+The Release test suite verifies 83 tests across ECS archetypes, SIMD physics, spatial collision, Polaris/Tensor interop, headless `GameEngine` lifecycle, and post-dispose guards.
 
-Developed by Ian Cowley and Antigravity (Google DeepMind).
+## Documentation
 
----
+- [User Manual](docs/manual.md) — `GameEngine`, ECS queries, physics/collision setup, input/audio, and Polaris/Tensor interop.
+- [Architecture](docs/architecture.md) — Archetype memory layout, spatial grid broadphase, SIMD kernels, and HAL wiring.
+- [Benchmarks](docs/benchmarks.md) — Reproducible Release benchmark methodology and hardware measurements.
+- [Changelog](CHANGELOG.md) — Release history.
 
-## License
+## Credits & License
 
-Licensed under the [MIT License](LICENSE). Copyright (c) 2026 Ian Cowley.
+Developed by Ian Cowley, Antigravity (Google DeepMind) and Claude.
 
----
-
-## ❄️ Glacier Ecosystem & Support
-
-Part of the **[Glacier Ecosystem](https://glaciersoftware.dev/)** — high-performance, zero-allocation developer tooling and data engines natively built for modern C# and .NET 10.
-
-* 🌐 **Website & Documentation**: [glaciersoftware.dev](https://glaciersoftware.dev/)
-* ☕ **Buy Me a Coffee**: [buymeacoffee.com/glaciersoftware](https://buymeacoffee.com/glaciersoftware)
-* ❤️ **GitHub Sponsors**: [github.com/sponsors/ian-cowley](https://github.com/sponsors/ian-cowley)
-* 🐙 **All Repositories**: [github.com/ian-cowley](https://github.com/ian-cowley)
+Licensed under the [MIT License](LICENSE).
