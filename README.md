@@ -2,9 +2,13 @@
 
 # Glacier.Game
 
-**AOT-compatible 2D game, physics, and simulation engine for .NET 10 with archetype ECS, AVX-512 SIMD kernels, spatial hash collision, and direct GPU/tensor interop.**
+[![License: MIT](https://img.shields.io/badge/License-MIT-0891b2.svg)](LICENSE)
+[![.NET 10+](https://img.shields.io/badge/.NET-10%2B-512bd4.svg)](https://dotnet.microsoft.com/)
+[![Website](https://img.shields.io/badge/Website-glaciersoftware.dev-06b6d4.svg)](https://glaciersoftware.dev/)
 
-*Part of the [Glacier Ecosystem](https://github.com/ian-cowley/Glacier.Game) (`v1.2.1` | Zero-Allocation SoA ECS | `Glacier.Desktop` + `Glacier.Graphics` HAL)*
+**AOT-compatible 2D game, physics, and simulation engine for .NET 10+ with archetype ECS, AVX-512 SIMD kernels, spatial hash collision, and direct GPU/tensor interop.**
+
+*Part of **[Glacier Software](https://github.com/ian-cowley/Glacier.Game)** (`v1.2.1` | Zero-Allocation SoA ECS | `Glacier.Desktop` + `Glacier.Graphics` HAL)*
 
 ## Overview
 
