@@ -1,29 +1,37 @@
 namespace Glacier.Game.Rendering;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
+using Glacier.Desktop.Windowing;
+using Glacier.Desktop.Windowing.Platform;
 using Glacier.Graphics;
 using Glacier.Graphics.Codecs.Png;
 using Glacier.Graphics.Raster;
-using Glacier.Desktop.Windowing;
-using Glacier.Desktop.Windowing.Platform;
 
 /// <summary>
 /// Hardware/software renderer backed by Glacier.Graphics and Glacier.Desktop.
-/// Provides pure managed C# .NET 10 scanline rasterization with zero third-party native dependencies.
+/// Provides pure managed C# .NET 10 scanline rasterization with bilinear/nearest UV texture sampling
+/// and zero third-party native dependencies.
 /// </summary>
-public sealed class GlacierGraphicsGameRenderer : IRenderer
+public sealed class GlacierGraphicsGameRenderer : ITexturedRenderer
 {
     private LinearFramebuffer _framebuffer;
     private CpuGraphicsCanvas _canvas;
     private System.Numerics.Matrix3x2 _transform = System.Numerics.Matrix3x2.Identity;
+    private readonly Dictionary<int, Texture2D> _textures = new();
+    private readonly HashSet<int> _ownedTextureIds = new();
+    private int _nextTextureId = 1;
     private bool _disposed;
 
     public int Width => _framebuffer.Width;
     public int Height => _framebuffer.Height;
     public LinearFramebuffer Framebuffer => _framebuffer;
     public IGraphicsCanvas Canvas => _canvas;
+
+    public bool IsGpuAccelerated => false;
+    public string BackendName => "CPU Scanline UV Rasterizer (Glacier.Graphics)";
 
     public long TotalDrawCalls { get; private set; }
     public long TotalVerticesRendered { get; private set; }
@@ -34,6 +42,44 @@ public sealed class GlacierGraphicsGameRenderer : IRenderer
     {
         _framebuffer = new LinearFramebuffer(width, height);
         _canvas = new CpuGraphicsCanvas(_framebuffer);
+    }
+
+    public int RegisterTexture(Texture2D texture, int? explicitId = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(texture);
+        int id = explicitId ?? _nextTextureId++;
+        if (id >= _nextTextureId) _nextTextureId = id + 1;
+        _textures[id] = texture;
+        return id;
+    }
+
+    public int CreateTexture(Texture2D texture) => RegisterTexture(texture);
+
+    public int CreateTexture(int width, int height, ReadOnlySpan<byte> rgba8, SamplerDesc sampler = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var tex = new Texture2D(width, height, rgba8, sampler);
+        int id = RegisterTexture(tex);
+        _ownedTextureIds.Add(id);
+        return id;
+    }
+
+    public void UpdateTexture(int textureId, ReadOnlySpan<byte> rgba8)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_textures.TryGetValue(textureId, out var tex))
+        {
+            tex.SetPixels(rgba8);
+        }
+    }
+
+    public void DestroyTexture(int textureId)
+    {
+        if (_textures.Remove(textureId, out var tex) && _ownedTextureIds.Remove(textureId))
+        {
+            tex.Dispose();
+        }
     }
 
     public void Initialize(int width, int height)
@@ -67,6 +113,7 @@ public sealed class GlacierGraphicsGameRenderer : IRenderer
         int fbWidth = _framebuffer.Width;
         int fbHeight = _framebuffer.Height;
         bool isIdentity = _transform.IsIdentity;
+        Texture2D? texture = textureId > 0 && _textures.TryGetValue(textureId, out var found) ? found : null;
 
         for (int i = 0; i + 2 < indices.Length; i += 3)
         {
@@ -84,8 +131,128 @@ public sealed class GlacierGraphicsGameRenderer : IRenderer
                 Vector2 p1 = isIdentity ? v1.Position : Vector2.Transform(v1.Position, _transform);
                 Vector2 p2 = isIdentity ? v2.Position : Vector2.Transform(v2.Position, _transform);
 
-                RasterizeTriangle(p0, v0.Color, p1, v1.Color, p2, v2.Color, fbWidth, fbHeight);
+                if (texture != null)
+                {
+                    RasterizeTexturedTriangle(
+                        p0, v0.TexCoord, v0.Color,
+                        p1, v1.TexCoord, v1.Color,
+                        p2, v2.TexCoord, v2.Color,
+                        texture, fbWidth, fbHeight);
+                }
+                else
+                {
+                    RasterizeTriangle(p0, v0.Color, p1, v1.Color, p2, v2.Color, fbWidth, fbHeight);
+                }
             }
+        }
+    }
+
+    public void DrawInstancedSprites(ReadOnlySpan<SpriteInstanceData> instances)
+    {
+        if (instances.IsEmpty) return;
+
+        Span<Vertex2D> verts = stackalloc Vertex2D[4];
+        Span<uint> idx = [0, 1, 2, 2, 3, 0];
+
+        static Vector2 TransformCorner(float posX, float posY, float ox, float oy, float c, float s, float lx, float ly)
+        {
+            float rx = lx - ox;
+            float ry = ly - oy;
+            return new Vector2(posX + rx * c - ry * s, posY + rx * s + ry * c);
+        }
+
+        for (int i = 0; i < instances.Length; i++)
+        {
+            ref readonly var inst = ref instances[i];
+            float c = MathF.Cos(inst.Rotation);
+            float s = MathF.Sin(inst.Rotation);
+            float ox = inst.OriginX * inst.Width;
+            float oy = inst.OriginY * inst.Height;
+
+            var col = new Color32(inst.ColorRgba);
+            verts[0] = new Vertex2D(TransformCorner(inst.PosX, inst.PosY, ox, oy, c, s, 0f, 0f), new Vector2(inst.U0, inst.V0), col);
+            verts[1] = new Vertex2D(TransformCorner(inst.PosX, inst.PosY, ox, oy, c, s, inst.Width, 0f), new Vector2(inst.U1, inst.V0), col);
+            verts[2] = new Vertex2D(TransformCorner(inst.PosX, inst.PosY, ox, oy, c, s, inst.Width, inst.Height), new Vector2(inst.U1, inst.V1), col);
+            verts[3] = new Vertex2D(TransformCorner(inst.PosX, inst.PosY, ox, oy, c, s, 0f, inst.Height), new Vector2(inst.U0, inst.V1), col);
+            DrawBatch(verts, idx, (int)inst.TextureIndex);
+        }
+    }
+
+    private void RasterizeTexturedTriangle(
+        Vector2 p0, Vector2 uv0, Color32 c0,
+        Vector2 p1, Vector2 uv1, Color32 c1,
+        Vector2 p2, Vector2 uv2, Color32 c2,
+        Texture2D texture,
+        int fbWidth, int fbHeight)
+    {
+        float area = EdgeFunction(p0, p1, p2);
+        if (MathF.Abs(area) < 1e-5f) return;
+
+        if (area < 0f)
+        {
+            (p1, p2) = (p2, p1);
+            (uv1, uv2) = (uv2, uv1);
+            (c1, c2) = (c2, c1);
+            area = -area;
+        }
+
+        int minX = Math.Max(0, (int)MathF.Floor(MathF.Min(p0.X, MathF.Min(p1.X, p2.X))));
+        int maxX = Math.Min(fbWidth - 1, (int)MathF.Ceiling(MathF.Max(p0.X, MathF.Max(p1.X, p2.X))));
+        int minY = Math.Max(0, (int)MathF.Floor(MathF.Min(p0.Y, MathF.Min(p1.Y, p2.Y))));
+        int maxY = Math.Min(fbHeight - 1, (int)MathF.Ceiling(MathF.Max(p0.Y, MathF.Max(p1.Y, p2.Y))));
+        if (minX > maxX || minY > maxY) return;
+
+        bool flatTint = c0 == c1 && c0 == c2;
+        float dx0 = p2.Y - p1.Y, dy0 = p1.X - p2.X;
+        float dx1 = p0.Y - p2.Y, dy1 = p2.X - p0.X;
+        float dx2 = p1.Y - p0.Y, dy2 = p0.X - p1.X;
+
+        var startPt = new Vector2(minX + 0.5f, minY + 0.5f);
+        float w0Row = EdgeFunction(p1, p2, startPt);
+        float w1Row = EdgeFunction(p2, p0, startPt);
+        float w2Row = EdgeFunction(p0, p1, startPt);
+        float invArea = 1.0f / area;
+
+        for (int y = minY; y <= maxY; y++)
+        {
+            Span<Rgba32> row = _framebuffer.GetRowSpan(y);
+            float w0 = w0Row, w1 = w1Row, w2 = w2Row;
+
+            for (int x = minX; x <= maxX; x++)
+            {
+                if (w0 >= 0f && w1 >= 0f && w2 >= 0f)
+                {
+                    float b0 = w0 * invArea;
+                    float b1 = w1 * invArea;
+                    float b2 = 1.0f - b0 - b1;
+
+                    float u = uv0.X * b0 + uv1.X * b1 + uv2.X * b2;
+                    float v = uv0.Y * b0 + uv1.Y * b1 + uv2.Y * b2;
+                    Color32 texel = texture.Sample(u, v);
+
+                    byte tr = flatTint ? c0.R : (byte)Math.Clamp((int)(c0.R * b0 + c1.R * b1 + c2.R * b2 + 0.5f), 0, 255);
+                    byte tg = flatTint ? c0.G : (byte)Math.Clamp((int)(c0.G * b0 + c1.G * b1 + c2.G * b2 + 0.5f), 0, 255);
+                    byte tb = flatTint ? c0.B : (byte)Math.Clamp((int)(c0.B * b0 + c1.B * b1 + c2.B * b2 + 0.5f), 0, 255);
+                    byte ta = flatTint ? c0.A : (byte)Math.Clamp((int)(c0.A * b0 + c1.A * b1 + c2.A * b2 + 0.5f), 0, 255);
+
+                    byte a = (byte)((texel.A * ta + 127) / 255);
+                    if (a > 0)
+                    {
+                        byte r = (byte)((texel.R * tr + 127) / 255);
+                        byte g = (byte)((texel.G * tg + 127) / 255);
+                        byte b = (byte)((texel.B * tb + 127) / 255);
+                        var src = new Rgba32(r, g, b, a);
+                        row[x] = a == 255 ? src : BlendPixel(row[x], src);
+                    }
+                }
+                w0 += dx0;
+                w1 += dx1;
+                w2 += dx2;
+            }
+
+            w0Row += dy0;
+            w1Row += dy1;
+            w2Row += dy2;
         }
     }
 
@@ -120,9 +287,7 @@ public sealed class GlacierGraphicsGameRenderer : IRenderer
         float dx1 = p0.Y - p2.Y, dy1 = p2.X - p0.X;
         float dx2 = p1.Y - p0.Y, dy2 = p0.X - p1.X;
 
-        float startX = minX + 0.5f;
-        float startY = minY + 0.5f;
-        var startPt = new Vector2(startX, startY);
+        var startPt = new Vector2(minX + 0.5f, minY + 0.5f);
         float w0Row = EdgeFunction(p1, p2, startPt);
         float w1Row = EdgeFunction(p2, p0, startPt);
         float w2Row = EdgeFunction(p0, p1, startPt);
@@ -139,8 +304,7 @@ public sealed class GlacierGraphicsGameRenderer : IRenderer
             if (flatColor)
             {
                 var flatRgba = new Rgba32(c0.R, c0.G, c0.B, c0.A);
-                if (flatRgba.A == 0)
-                    return;
+                if (flatRgba.A == 0) return;
 
                 for (int x = minX; x <= maxX; x++)
                 {
@@ -217,10 +381,7 @@ public sealed class GlacierGraphicsGameRenderer : IRenderer
         }
     }
 
-    public byte[] EncodeToPng()
-    {
-        return PngEncoder.Encode(_framebuffer);
-    }
+    public byte[] EncodeToPng() => PngEncoder.Encode(_framebuffer);
 
     public void SavePng(string path)
     {
@@ -233,9 +394,15 @@ public sealed class GlacierGraphicsGameRenderer : IRenderer
     {
         if (!_disposed)
         {
+            _disposed = true;
+            foreach (int id in _ownedTextureIds)
+            {
+                if (_textures.TryGetValue(id, out var tex)) tex.Dispose();
+            }
+            _ownedTextureIds.Clear();
+            _textures.Clear();
             _canvas.Dispose();
             _framebuffer.Dispose();
-            _disposed = true;
         }
     }
 }

@@ -6,13 +6,17 @@
 
 ```text
 Glacier.Game
-├── Core/         GameEngine loop, fixed-timestep Clock, Window & Audio wiring
-├── Ecs/          World, Entity, ArchetypeTable (64-byte aligned unmanaged SoA), Query<T...>
-├── Physics/      Components (Position2D, Velocity2D, AABB2D, RigidBody2D), SimdPhysicsSystem, PhysicsKernels
-├── Collision/    SpatialGrid2D broadphase, CollisionKernels (AVX-512), CollisionSystem
-├── Audio/        AudioManager wrapping Glacier.Desktop audio devices and streams
-├── Rendering/    GlacierGraphicsGameRenderer, SpriteBatch, Swapchain presentation
-└── Interop/      PolarisExtensions (DataFrame), TensorExtensions ([N,4]/[N,2]), GpuGameBridge
+├── Core/         GameEngine loop, WindowConfig, GameTime, InputState
+├── Ecs/          World, ArchetypeTable (256-bit masks, ChangeTicks), SystemScheduler (DAG), EntityCommandBuffer, Query<T1..T6>, TransformHierarchySystem
+├── Physics/      2D/3D components, PhysicsKernels (AVX-512/AVX2/NEON), ContinuousCollision2D, XpbdSolver2D/3D
+├── Collision/    SpatialGrid2D, DynamicBvh2D/3D (SAH/AVL + ray/shapecasts), CollisionKernels, CollisionSystem
+├── Audio/        WavDecoder, AudioManager, AudioMixer (SIMD voices), SpatialAudioSystem (2D/3D Doppler)
+├── Animation/    SpriteSheetAtlas, SpriteAnimatorSystem, AnimationCurve*, Skeleton2D/3D
+├── Tilemap/      TilemapChunk (greedy collider merging & instanced sprite emission)
+├── Assets/       AssetServer (generational handles, PNG/JPEG/WAV, debounced hot-reload)
+├── Rendering/    GpuSpriteRenderer (D3D12 DXIL & Vulkan SPIR-V), GlacierGraphicsGameRenderer (UV fallback), SpriteBatch, Texture2D, Mesh3D
+├── Kernels/      CUDA PTX, ROCm/HIP COv5 HSACO, DXIL, and SPIR-V shader/compute blobs
+└── Interop/      PolarisExtensions (DataFrame), TensorExtensions (host & CUDA DeviceResidentTensor), GpuGameBridge
 ```
 
 ## 1. Archetype SoA Storage (`World` & `ArchetypeTable`)

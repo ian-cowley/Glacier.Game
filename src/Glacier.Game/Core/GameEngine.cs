@@ -1,9 +1,10 @@
 namespace Glacier.Game.Core;
 
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Numerics;
+using Glacier.Game.Animation;
+using Glacier.Game.Assets;
 using Glacier.Game.Audio;
 using Glacier.Game.Collision;
 using Glacier.Game.Ecs;
@@ -21,13 +22,13 @@ using Position2D = Glacier.Game.Physics.Position2D;
 /// </summary>
 public sealed class GameEngine : IDisposable
 {
-    private readonly List<ISystem> _systems = new();
     private SpriteBatch _spriteBatch;
     private readonly Stopwatch _stopwatch = new();
     private IWindow? _window;
     private ISwapchain? _swapchain;
     private readonly AudioManager? _audio;
     private readonly InputState _input;
+    private readonly bool _customRendererProvided;
     private bool _ownsWindow;
     private bool _ownsSwapchain;
     private bool _disposed;
@@ -37,6 +38,7 @@ public sealed class GameEngine : IDisposable
     private int _fpsFrames;
 
     public World World { get; }
+    public AssetServer Assets { get; }
     public IRenderer Renderer { get; private set; }
     public GameTime Time { get; }
     public WindowConfig Config { get; }
@@ -109,8 +111,13 @@ public sealed class GameEngine : IDisposable
     {
         Config = config ?? new WindowConfig();
         World = new World();
-        Time = new GameTime();
+        Assets = new AssetServer();
+        Time = new GameTime
+        {
+            FixedDeltaTime = Config.FixedTimeStepHz > 0 ? 1.0f / Config.FixedTimeStepHz : 1.0f / 240.0f
+        };
         _input = new InputState();
+        _customRendererProvided = renderer != null;
 
         if (window != null)
         {
@@ -174,11 +181,19 @@ public sealed class GameEngine : IDisposable
             Config.Width,
             Config.Height,
             BufferCount: 2,
-            EnableHdr: false,
+            EnableHdr: Config.EnableHdr,
             LowLatencyWaitable: true);
         _swapchain = _window!.CreateSwapchain(swapDesc);
         _ownsSwapchain = true;
-        if (Renderer is GlacierGraphicsGameRenderer ggr)
+
+        if (!_customRendererProvided && Config.UseGpuSpriteRenderer && _swapchain is IGpuSwapchain gpuSwapchain)
+        {
+            Renderer.Dispose();
+            _spriteBatch.Dispose();
+            Renderer = new GpuSpriteRenderer(gpuSwapchain);
+            _spriteBatch = new SpriteBatch(Renderer, 131072);
+        }
+        else if (Renderer is GlacierGraphicsGameRenderer ggr)
         {
             ggr.Swapchain = _swapchain;
         }
@@ -201,7 +216,7 @@ public sealed class GameEngine : IDisposable
             {
                 var key = (Key)evt.KeyOrButton;
                 KeyDown?.Invoke(key);
-                if (key == Key.Escape)
+                if (Config.ExitOnEscape && key == Key.Escape)
                 {
                     Stop();
                 }
@@ -239,11 +254,11 @@ public sealed class GameEngine : IDisposable
     }
 
     /// <summary>
-    /// Registers an ECS system to be ticked on each simulation step.
+    /// Registers an ECS system in the unified <see cref="World"/> parallel DAG scheduler.
     /// </summary>
     public GameEngine AddSystem(ISystem system)
     {
-        _systems.Add(system);
+        World.AddSystem(system);
         return this;
     }
 
@@ -252,14 +267,10 @@ public sealed class GameEngine : IDisposable
     /// </summary>
     public void Step(float dt)
     {
+        Assets.PollHotReloads();
         Time.Update(TimeSpan.FromSeconds(dt));
 
         World.RunSystems(dt);
-
-        for (int i = 0; i < _systems.Count; i++)
-        {
-            _systems[i].Update(World, dt);
-        }
 
         Update?.Invoke(Time);
     }
@@ -325,6 +336,7 @@ public sealed class GameEngine : IDisposable
 
         // Render all entities having Position2D and AABB2D across every archetype
         int colorTypeId = ComponentType<Color32>.Id;
+        int spriteTypeId = ComponentType<SpriteComponent>.Id;
         var defaultColor = new Color32(50, 180, 255, 255);
 
         foreach (var chunk in World.Query<Position2D, AABB2D>())
@@ -332,7 +344,22 @@ public sealed class GameEngine : IDisposable
             var posSpan = chunk.Component1Span;
             var boxSpan = chunk.Component2Span;
 
-            if (chunk.Table.Archetype.Mask.Has(colorTypeId))
+            if (chunk.Table.Archetype.Mask.Has(spriteTypeId))
+            {
+                var sprSpan = chunk.Table.GetSpan<SpriteComponent>();
+                for (int i = 0; i < chunk.Count; i++)
+                {
+                    ref readonly var p = ref posSpan[i];
+                    ref readonly var box = ref boxSpan[i];
+                    ref readonly var spr = ref sprSpan[i];
+                    float u0 = spr.FlipX != 0 ? spr.U1 : spr.U0;
+                    float u1 = spr.FlipX != 0 ? spr.U0 : spr.U1;
+                    float v0 = spr.FlipY != 0 ? spr.V1 : spr.V0;
+                    float v1 = spr.FlipY != 0 ? spr.V0 : spr.V1;
+                    _spriteBatch.DrawSprite(spr.TextureId, p.X + box.MinX, p.Y + box.MinY, box.Width, box.Height, u0, v0, u1, v1, spr.Tint);
+                }
+            }
+            else if (chunk.Table.Archetype.Mask.Has(colorTypeId))
             {
                 var colSpan = chunk.Table.GetSpan<Color32>();
                 for (int i = 0; i < chunk.Count; i++)
@@ -354,13 +381,33 @@ public sealed class GameEngine : IDisposable
             }
         }
 
+        // Render standalone textured sprites without AABB2D bounds
+        foreach (var chunk in World.Query<Position2D, SpriteComponent>().Without<AABB2D>())
+        {
+            var posSpan = chunk.Component1Span;
+            var sprSpan = chunk.Component2Span;
+            for (int i = 0; i < chunk.Count; i++)
+            {
+                ref readonly var p = ref posSpan[i];
+                ref readonly var spr = ref sprSpan[i];
+                float u0 = spr.FlipX != 0 ? spr.U1 : spr.U0;
+                float u1 = spr.FlipX != 0 ? spr.U0 : spr.U1;
+                float v0 = spr.FlipY != 0 ? spr.V1 : spr.V0;
+                float v1 = spr.FlipY != 0 ? spr.V0 : spr.V1;
+                _spriteBatch.DrawSprite(spr.TextureId, p.X, p.Y, spr.Width, spr.Height, u0, v0, u1, v1, spr.Tint);
+            }
+        }
+
         _spriteBatch.Flush();
         _spriteBatch.End();
 
         RenderFrame?.Invoke(Time, Renderer);
 
         Renderer.Present();
-        _swapchain?.Present(Config.IsVsync);
+        if (Renderer is not GpuSpriteRenderer)
+        {
+            _swapchain?.Present(Config.IsVsync);
+        }
     }
 
     public void Stop()
@@ -393,6 +440,7 @@ public sealed class GameEngine : IDisposable
                 _window?.Dispose();
             }
             _audio?.Dispose();
+            Assets.Dispose();
             World.Dispose();
         }
     }

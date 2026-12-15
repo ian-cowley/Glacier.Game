@@ -13,4 +13,7 @@ public record WindowConfig
     public bool IsVsync { get; init; } = false;
     public bool IsFullscreen { get; init; } = false;
     public bool Headless { get; init; } = false;
+    public bool EnableHdr { get; init; } = false;
+    public bool UseGpuSpriteRenderer { get; init; } = false;
+    public bool ExitOnEscape { get; init; } = true;
 }

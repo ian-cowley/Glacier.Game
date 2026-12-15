@@ -2,6 +2,15 @@
 
 All notable changes to `Glacier.Game` are documented in this file.
 
+## [2.0.0]
+
+- **Parallel ECS Engine**: Expanded `ComponentMask` to 256 bits (`W0..W3`), added `SystemScheduler` multi-stage parallel DAG execution (`IScheduledSystem`, `SystemStage`), unmanaged zero-alloc `EntityCommandBuffer`, arity-5/6 queries, `.With<T>()` / `.Without<T>()` / `.ChangedSince<T>(uint)` column change-detection, single-placement `EntityBuilder`, `CachedQuery<T1, T2>`, `TransformHierarchySystem`, and post-dispose `World` / `SpatialGrid2D` guards.
+- **BVH, CCD, & XPBD Physics (2D + 3D)**: Added unmanaged flat-array SAH `DynamicBvh2D` and `DynamicBvh3D` (`QueryAabb`, `Raycast2D`/`3D`, `ShapeCastCircle2D`), swept-TOI `ContinuousCollision2D`, compliance-based `XpbdSolver2D` & `XpbdSolver3D`, `Transform3D`/`LocalToWorld3D`/`Parent`/`Velocity3D`/`AABB3D`/`SphereCollider3D`/`RigidBody3D`, `CollisionFilter`, `ContactManifold2D`, and `DistanceJoint2D`.
+- **GPU-Driven Instanced Rendering & CPU UV Sampling**: Added `GpuSpriteRenderer` targeting `Glacier.Desktop.IGpuSwapchain` with embedded Direct3D 12 (DXIL) and Vulkan 1.2 (SPIR-V) instanced sprite pipelines, `Texture2D` (PNG/JPEG/nearest/bilinear), upgraded `SpriteBatch`, CPU scanline UV sampling in `GlacierGraphicsGameRenderer`, and `Mesh3D` PBR transform data.
+- **Real GPU Compute & ML Bridges**: Upgraded `GpuGameBridge` (`Auto`, `CpuSimd`, `Cuda`, `Hip`, `Vulkan`) over `Glacier.Gpu` with compiled NVIDIA CUDA PTX, AMD ROCm/HIP COv5 HSACO (dual-wave Warp32/64), and Vulkan SPIR-V compute kernels, zero-allocation `TensorExtensions` + `DeviceResidentTensor<float>` CUDA VRAM pack/apply, and zero-boxing chunk-sequential `PolarisExtensions`.
+- **Audio, Animation, Tilemaps, & Hot-Reload**: Added pure C# `WavDecoder`, SIMD `AudioMixer`, 2D/3D `SpatialAudioSystem` (attenuation, stereo pan, Doppler), `SpriteSheetAtlas` + `SpriteAnimatorSystem`, `Skeleton3D`/`2D` pose evaluation, greedy-merged `TilemapChunk`, and debounced `AssetServer` hot-reloading.
+- **Native AOT Analyzer Enforcement**: Enabled `EnableTrimAnalyzer` and `EnableAotAnalyzer` with zero warnings across `Glacier.Game.slnx` and verified Native AOT `win-x64` publishing.
+
 ## [1.2.3]
 
 - Aligned `Glacier.Desktop` (`1.2.5`) and `Glacier.Tensor` (`1.2.0`) package dependencies.

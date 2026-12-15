@@ -164,7 +164,14 @@ var observations = world.ToObservationTensor(entitiesSpan);
 world.ApplyActionTensor(entitiesSpan, actionsTensor);
 ```
 
-## 5. Building & Running Benchmarks
+## 5. GPU Rendering, Physics Solvers, Audio, Animation, Tilemaps & Assets (v2.0.0)
+
+- **GPU-Driven Instanced Sprites (`GpuSpriteRenderer`)**: Enable `UseGpuSpriteRenderer = true` in `WindowConfig` (or instantiate `new GpuSpriteRenderer(gpuSwapchain)`) to draw up to 262k instanced quads per frame on Direct3D 12 (DXIL) or Vulkan (SPIR-V) with zero CPU framebuffer staging.
+- **Parallel DAG Scheduling & Structural Buffers**: Implement `IScheduledSystem` to declare `Reads<T>()`, `Writes<T>()`, and `SystemStage` ordering; queue deferred structural changes cleanly via `EntityCommandBuffer.Playback(world)`.
+- **BVH, CCD & XPBD Solvers**: Use `DynamicBvh2D`/`DynamicBvh3D` for O(log N) `QueryAabb`, `Raycast2D`/`3D`, and `ShapeCastCircle2D`, paired with `XpbdSolver2D` (`CcdBody2D` anti-tunneling + `DistanceJoint2D`) and `XpbdSolver3D`.
+- **Audio, Animation, Tilemaps & Hot-Reload**: Load WAVs via `WavDecoder`, mix 32+ voices in real time with `AudioMixer` + `SpatialAudioSystem`, animate sprite sheets/skeletons via `SpriteAnimatorSystem` + `Skeleton3D`, build greedy-merged colliders from `TilemapChunk`, and stream asset updates automatically through `GameEngine.Assets`.
+
+## 6. Building & Running Benchmarks
 
 ```bash
 dotnet build Glacier.Game.slnx -c Release

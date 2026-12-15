@@ -1,12 +1,17 @@
 namespace Glacier.Game.Benchmarks;
 
 using System;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Running;
+using Glacier.Game.Audio;
 using Glacier.Game.Collision;
 using Glacier.Game.Ecs;
+using Glacier.Game.Interop;
 using Glacier.Game.Physics;
+using Glacier.Gpu.Drivers;
+using Glacier.Gpu.Factory;
 
 public class Program
 {
@@ -138,6 +143,71 @@ public class Program
         double msPerCol = swCol.Elapsed.TotalMilliseconds / iterations;
         double checksPerSec = (double)targetCount * iterations / swCol.Elapsed.TotalSeconds;
         Console.WriteLine($"[AVX-512 AABB Col]:    {swCol.Elapsed.TotalMilliseconds:F2} ms for {iterations:N0} runs | {msPerCol:F4} ms/run | Throughput: {checksPerSec / 1e6:F2} Million targets/sec");
+
+        // 5. DynamicBvh2D Broadphase + Raycast (10,000 bodies x 1,000 rays)
+        Console.WriteLine("\n--- 5. DynamicBvh2D SAH Raycast (10,000 Bodies) ---");
+        using var bvh = new DynamicBvh2D(10_000, fatMargin: 1.0f);
+        for (int i = 0; i < 10_000; i++)
+        {
+            float x = (float)(rng.NextDouble() * 1920.0);
+            float y = (float)(rng.NextDouble() * 1080.0);
+            bvh.InsertOrUpdate(i, AABB2D.FromCenterAndExtents(x, y, 8f, 8f));
+        }
+        int rayHits = 0;
+        for (int w = 0; w < 100; w++)
+            if (bvh.Raycast2D(new Vector2(-10f, 540f), Vector2.UnitX, 2000f, uint.MaxValue, out _)) rayHits++;
+        rayHits = 0;
+        var swBvh = System.Diagnostics.Stopwatch.StartNew();
+        for (int r = 0; r < 10_000; r++)
+        {
+            if (bvh.Raycast2D(new Vector2(-10f, (r % 1080)), Vector2.UnitX, 2000f, uint.MaxValue, out _)) rayHits++;
+        }
+        swBvh.Stop();
+        Console.WriteLine($"[DynamicBvh2D Ray]:    {swBvh.Elapsed.TotalMilliseconds:F2} ms for 10,000 rays ({rayHits:N0} hits) | {swBvh.Elapsed.TotalMilliseconds / 10.0:F3} us/ray");
+
+        // 6. AudioMixer 32-Voice SIMD Stereo Mixing (48kHz, 512-frame buffers x 2,000)
+        Console.WriteLine("\n--- 6. AudioMixer 32-Voice AVX-512 Stereo Mix (48kHz) ---");
+        using var mixer = new AudioMixer(48000, 2, maxVoices: 64);
+        int toneClip = mixer.RegisterClip(AudioClip.CreateSineWave(440f, 1.0f, 0.5f, 48000, 2));
+        for (int v = 0; v < 32; v++)
+            mixer.Play(toneClip, volume: 0.03f, pan: ((v % 5) - 2) * 0.4f, pitch: 1.0f, loop: true);
+        var audioOut = new float[512 * 2];
+        for (int w = 0; w < 50; w++) mixer.MixFrames(audioOut);
+        var swAudio = System.Diagnostics.Stopwatch.StartNew();
+        for (int it = 0; it < 2000; it++) mixer.MixFrames(audioOut);
+        swAudio.Stop();
+        Console.WriteLine($"[AudioMixer 32-Voice]: {swAudio.Elapsed.TotalMilliseconds:F2} ms for 2,000 buffers ({2000 * 512 / 48000.0:F2}s audio) | {swAudio.Elapsed.TotalMilliseconds / 2000.0:F4} ms/buffer");
+
+        // 7. Real Hardware GPU Particle Simulation (100,000 Particles, 100 steps)
+        Console.WriteLine("\n--- 7. Real Hardware GPU Particle Step (100,000 Particles) ---");
+        const int gpuN = 100_000;
+        var gPos = new Position2D[gpuN];
+        var gVel = new Velocity2D[gpuN];
+        for (int i = 0; i < gpuN; i++)
+        {
+            gPos[i] = new Position2D(i % 1920, (i / 1920f) * 10f);
+            gVel[i] = new Velocity2D(5f, -5f);
+        }
+        GpuComputeTarget[] hwTargets = { GpuComputeTarget.CpuSimd, GpuComputeTarget.Cuda, GpuComputeTarget.Hip, GpuComputeTarget.Vulkan };
+        foreach (var t in hwTargets)
+        {
+            bool avail = t switch
+            {
+                GpuComputeTarget.CpuSimd => true,
+                GpuComputeTarget.Cuda => GpuEngineFactory.HasNvidiaGpu && CuDriver.IsAvailable(),
+                GpuComputeTarget.Hip => HipDriver.IsAvailable(),
+                GpuComputeTarget.Vulkan => GpuEngineFactory.HasVulkan,
+                _ => false
+            };
+            if (!avail) continue;
+            using var bridge = new GpuGameBridge(t);
+            bridge.SimulateParticles(gPos, gVel, 0.016f, 0.99f, -9.81f);
+            var swGpu = System.Diagnostics.Stopwatch.StartNew();
+            for (int step = 0; step < 50; step++)
+                bridge.SimulateParticles(gPos, gVel, 0.016f, 0.99f, -9.81f);
+            swGpu.Stop();
+            Console.WriteLine($"[{bridge.BackendName}]: {swGpu.Elapsed.TotalMilliseconds:F2} ms for 50 steps | {swGpu.Elapsed.TotalMilliseconds / 50.0:F3} ms/step ({gpuN * 50.0 / swGpu.Elapsed.TotalSeconds / 1e6:F2} M particles/sec)");
+        }
 
         Console.WriteLine("\n===============================================================================");
         Console.WriteLine("  GLACIER.GAME PHYSICAL BENCHMARK COMPLETE");

@@ -7,7 +7,7 @@ using Glacier.Game.Ecs;
 /// High-performance ECS physics system executing AVX-512 / AVX2 Euler integration
 /// and boundary reflection over contiguous SoA entity buffers.
 /// </summary>
-public sealed class SimdPhysicsSystem : ISystem
+public sealed class SimdPhysicsSystem : IScheduledSystem
 {
     public float BoundsMinX { get; set; } = 0f;
     public float BoundsMaxX { get; set; } = 1920f;
@@ -29,12 +29,20 @@ public sealed class SimdPhysicsSystem : ISystem
         Restitution = restitution;
     }
 
+    public void Describe(ref SystemAccessBuilder access)
+    {
+        access.InStage(SystemStage.FixedUpdate)
+              .Writes<Position2D>()
+              .Writes<Velocity2D>();
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void Update(World world, float deltaTime)
     {
         var query = world.Query<Position2D, Velocity2D>();
         if (query.TotalCount == 0) return;
 
+        uint tick = world.Tick;
         foreach (var chunk in query)
         {
             var posSpan = chunk.Component1Span;
@@ -45,17 +53,16 @@ public sealed class SimdPhysicsSystem : ISystem
                 PhysicsKernels.ApplyGravityY(velSpan, GravityY, deltaTime);
             }
 
-            // 1. SIMD Euler Integration
             PhysicsKernels.IntegrateEuler(posSpan, velSpan, deltaTime);
-
-            // 2. SIMD Boundary Clamping & Bounce Reflection
             PhysicsKernels.ClampAndBounce(posSpan, velSpan, BoundsMinX, BoundsMaxX, BoundsMinY, BoundsMaxY, Restitution);
 
-            // 3. SIMD Velocity Damping
             if (Drag > 0f)
             {
                 PhysicsKernels.ApplyDamping(velSpan, Drag, deltaTime);
             }
+
+            chunk.MarkChanged<Position2D>(tick);
+            chunk.MarkChanged<Velocity2D>(tick);
         }
     }
 }

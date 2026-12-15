@@ -164,6 +164,17 @@ public static unsafe class PhysicsKernels
                 }
             }
 
+            else if (AdvSimd.IsSupported && floatCount >= 4)
+            {
+                var vDt128 = Vector128.Create(dt);
+                for (; i <= floatCount - 4; i += 4)
+                {
+                    var p = AdvSimd.LoadVector128(pPosF + i);
+                    var v = AdvSimd.LoadVector128(pVelF + i);
+                    AdvSimd.Store(pPosF + i, AdvSimd.FusedMultiplyAdd(p, v, vDt128));
+                }
+            }
+
             for (; i < floatCount; i += 2)
             {
                 pPosF[i] += pVelF[i] * dt;
@@ -245,9 +256,19 @@ public static unsafe class PhysicsKernels
             if (Avx512F.IsSupported && floatCount >= 16)
             {
                 var vAdd = Vector512.Create(0f, delta, 0f, delta, 0f, delta, 0f, delta, 0f, delta, 0f, delta, 0f, delta, 0f, delta);
-                for (; i <= floatCount - 16; i += 16)
+                if (((nuint)pF & 63) == 0)
                 {
-                    Vector512.Store(Vector512.Add(Vector512.Load(pF + i), vAdd), pF + i);
+                    for (; i <= floatCount - 16; i += 16)
+                    {
+                        Vector512.StoreAligned(Vector512.Add(Vector512.LoadAligned(pF + i), vAdd), pF + i);
+                    }
+                }
+                else
+                {
+                    for (; i <= floatCount - 16; i += 16)
+                    {
+                        Vector512.Store(Vector512.Add(Vector512.Load(pF + i), vAdd), pF + i);
+                    }
                 }
             }
             else if (Avx2.IsSupported && floatCount >= 8)
@@ -468,13 +489,27 @@ public static unsafe class PhysicsKernels
                 var vMax = Vector512.Create(maxX, maxY, maxX, maxY, maxX, maxY, maxX, maxY, maxX, maxY, maxX, maxY, maxX, maxY, maxX, maxY);
                 var vNegRest = Vector512.Create(negRest);
 
-                for (; i <= floatCount - 16; i += 16)
+                if ((((nuint)pPF | (nuint)pVF) & 63) == 0)
                 {
-                    var p = Vector512.Load(pPF + i);
-                    var v = Vector512.Load(pVF + i);
-                    var hit = Vector512.BitwiseOr(Vector512.LessThan(p, vMin), Vector512.GreaterThan(p, vMax));
-                    Vector512.Store(Vector512.Min(Vector512.Max(p, vMin), vMax), pPF + i);
-                    Vector512.Store(Vector512.ConditionalSelect(hit, Vector512.Multiply(v, vNegRest), v), pVF + i);
+                    for (; i <= floatCount - 16; i += 16)
+                    {
+                        var p = Vector512.LoadAligned(pPF + i);
+                        var v = Vector512.LoadAligned(pVF + i);
+                        var hit = Vector512.BitwiseOr(Vector512.LessThan(p, vMin), Vector512.GreaterThan(p, vMax));
+                        Vector512.StoreAligned(Vector512.Min(Vector512.Max(p, vMin), vMax), pPF + i);
+                        Vector512.StoreAligned(Vector512.ConditionalSelect(hit, Vector512.Multiply(v, vNegRest), v), pVF + i);
+                    }
+                }
+                else
+                {
+                    for (; i <= floatCount - 16; i += 16)
+                    {
+                        var p = Vector512.Load(pPF + i);
+                        var v = Vector512.Load(pVF + i);
+                        var hit = Vector512.BitwiseOr(Vector512.LessThan(p, vMin), Vector512.GreaterThan(p, vMax));
+                        Vector512.Store(Vector512.Min(Vector512.Max(p, vMin), vMax), pPF + i);
+                        Vector512.Store(Vector512.ConditionalSelect(hit, Vector512.Multiply(v, vNegRest), v), pVF + i);
+                    }
                 }
             }
             else if (Avx2.IsSupported && floatCount >= 8)
@@ -551,8 +586,16 @@ public static unsafe class PhysicsKernels
             if (Avx512F.IsSupported && floatCount >= 16)
             {
                 var vFac = Vector512.Create(factor);
-                for (; i <= floatCount - 16; i += 16)
-                    Vector512.Store(Vector512.Multiply(Vector512.Load(pF + i), vFac), pF + i);
+                if (((nuint)pF & 63) == 0)
+                {
+                    for (; i <= floatCount - 16; i += 16)
+                        Vector512.StoreAligned(Vector512.Multiply(Vector512.LoadAligned(pF + i), vFac), pF + i);
+                }
+                else
+                {
+                    for (; i <= floatCount - 16; i += 16)
+                        Vector512.Store(Vector512.Multiply(Vector512.Load(pF + i), vFac), pF + i);
+                }
             }
             else if (Avx2.IsSupported && floatCount >= 8)
             {
