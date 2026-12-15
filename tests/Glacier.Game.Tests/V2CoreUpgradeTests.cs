@@ -660,7 +660,13 @@ public sealed class V2CoreUpgradeTests
             gpuVerifiedCount++;
         }
 
-        Assert.True(gpuVerifiedCount > 0, "Expected at least one hardware GPU compute target (CUDA/HIP/Vulkan) on this host.");
+        bool hasHardwareGpu = (GpuEngineFactory.HasNvidiaGpu && CuDriver.IsAvailable())
+            || HipDriver.IsAvailable()
+            || GpuEngineFactory.HasVulkan;
+        if (hasHardwareGpu)
+        {
+            Assert.True(gpuVerifiedCount > 0, "Expected at least one hardware GPU compute target (CUDA/HIP/Vulkan) on this host.");
+        }
 
         // Polaris DataFrame unboxed round-trip across chunks
         using var world = new World();
