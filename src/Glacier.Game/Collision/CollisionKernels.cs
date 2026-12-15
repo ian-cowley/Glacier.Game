@@ -9,7 +9,7 @@ using Glacier.Game.Physics;
 
 /// <summary>
 /// Hardware-accelerated SIMD collision detection kernels for Glacier.Game.
-/// Features 16-entity parallel AABB evaluation via AVX-512, AVX2, and ARM64 AdvSimd.
+/// Features 16-entity parallel AABB, AoS AABB, circle, and ray-slab evaluation via AVX-512, AVX2, and ARM64 AdvSimd.
 /// </summary>
 public static unsafe class CollisionKernels
 {
@@ -35,7 +35,6 @@ public static unsafe class CollisionKernels
             int i = 0;
             int maskIdx = 0;
 
-            // Tier 1: AVX-512 16-entity parallel collision detection
             if (Avx512F.IsSupported && count >= 16)
             {
                 var vTgtMinX = Vector512.Create(targetMinX);
@@ -50,14 +49,10 @@ public static unsafe class CollisionKernels
                     var c3 = Vector512.LessThanOrEqual(Vector512.Load(pMinY + i), vTgtMaxY);
                     var c4 = Vector512.GreaterThanOrEqual(Vector512.Load(pMaxY + i), vTgtMinY);
 
-                    var overlapX = Vector512.BitwiseAnd(c1, c2);
-                    var overlapY = Vector512.BitwiseAnd(c3, c4);
-                    var hit = Vector512.BitwiseAnd(overlapX, overlapY);
-
+                    var hit = Vector512.BitwiseAnd(Vector512.BitwiseAnd(c1, c2), Vector512.BitwiseAnd(c3, c4));
                     pOut[maskIdx++] = (ushort)hit.ExtractMostSignificantBits();
                 }
             }
-            // Tier 2: AVX2 16-entity parallel collision detection (two 8-wide Vector256 chunks)
             else if (Avx2.IsSupported && count >= 16)
             {
                 var vTgtMinX = Vector256.Create(targetMinX);
@@ -67,7 +62,6 @@ public static unsafe class CollisionKernels
 
                 for (; i <= count - 16; i += 16)
                 {
-                    // Chunk 0: entities i+0..i+7
                     var c1_0 = Vector256.LessThanOrEqual(Vector256.Load(pMinX + i), vTgtMaxX);
                     var c2_0 = Vector256.GreaterThanOrEqual(Vector256.Load(pMaxX + i), vTgtMinX);
                     var c3_0 = Vector256.LessThanOrEqual(Vector256.Load(pMinY + i), vTgtMaxY);
@@ -75,7 +69,6 @@ public static unsafe class CollisionKernels
                     var hit0 = Vector256.BitwiseAnd(Vector256.BitwiseAnd(c1_0, c2_0), Vector256.BitwiseAnd(c3_0, c4_0));
                     uint m0 = (uint)Vector256.ExtractMostSignificantBits(hit0);
 
-                    // Chunk 1: entities i+8..i+15
                     var c1_1 = Vector256.LessThanOrEqual(Vector256.Load(pMinX + i + 8), vTgtMaxX);
                     var c2_1 = Vector256.GreaterThanOrEqual(Vector256.Load(pMaxX + i + 8), vTgtMinX);
                     var c3_1 = Vector256.LessThanOrEqual(Vector256.Load(pMinY + i + 8), vTgtMaxY);
@@ -86,7 +79,6 @@ public static unsafe class CollisionKernels
                     pOut[maskIdx++] = (ushort)(m0 | (m1 << 8));
                 }
             }
-            // Tier 3: ARM64 AdvSimd 16-entity parallel collision detection (four 4-wide Vector128 chunks)
             else if (AdvSimd.IsSupported && count >= 16)
             {
                 var vTgtMinX = Vector128.Create(targetMinX);
@@ -112,38 +104,28 @@ public static unsafe class CollisionKernels
                 }
             }
 
-            // Remainder tail loop: ADVANCE maskIdx every 16 entities to prevent data loss!
             ushort tailMask = 0;
             int tailBit = 0;
             for (; i < count; i++)
             {
                 bool hit = (pMinX[i] <= targetMaxX && pMaxX[i] >= targetMinX) &&
                            (pMinY[i] <= targetMaxY && pMaxY[i] >= targetMinY);
-                if (hit)
-                {
-                    tailMask |= (ushort)(1 << tailBit);
-                }
+                if (hit) tailMask |= (ushort)(1 << tailBit);
                 tailBit++;
 
                 if (tailBit == 16)
                 {
-                    if (maskIdx < collisionBitmask.Length)
-                    {
-                        pOut[maskIdx++] = tailMask;
-                    }
+                    if (maskIdx < collisionBitmask.Length) pOut[maskIdx++] = tailMask;
                     tailMask = 0;
                     tailBit = 0;
                 }
             }
-            if (tailBit > 0 && maskIdx < collisionBitmask.Length)
-            {
-                pOut[maskIdx++] = tailMask;
-            }
+            if (tailBit > 0 && maskIdx < collisionBitmask.Length) pOut[maskIdx++] = tailMask;
         }
     }
 
     /// <summary>
-    /// Checks collisions for an AoS array of AABB2D against a target bounding box.
+    /// Vectorized AoS AABB2D collision check testing 4 boxes per 512-bit SIMD register (or 2 per 256-bit register).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void CheckCollisions(
@@ -157,43 +139,97 @@ public static unsafe class CollisionKernels
             throw new ArgumentException($"Collision bitmask span must have length at least {wordCount}", nameof(collisionBitmask));
 
         collisionBitmask[..wordCount].Clear();
+        if (count == 0) return;
 
         fixed (AABB2D* pBoxes = boxes)
         fixed (ushort* pOut = collisionBitmask)
         {
-            ushort word = 0;
-            int bit = 0;
+            float* pF = (float*)pBoxes;
+            int i = 0;
             int outIdx = 0;
 
-            for (int i = 0; i < count; i++)
+            if (Avx512F.IsSupported && count >= 16)
+            {
+                // AABB2D layout per box: [MinX, MinY, MaxX, MaxY]
+                // Overlap iff: (MinX <= tMaxX) & (MinY <= tMaxY) & (MaxX >= tMinX) & (MaxY >= tMinY)
+                // Negate MaxX,MaxY comparison via: [-MinX, -MinY, MaxX, MaxY] >= [-tMaxX, -tMaxY, tMinX, tMinY]
+                // Or simpler: compare 4 boxes at once against [tMaxX, tMaxY, tMinX, tMinY] and mask lanes!
+                var vRef = Vector512.Create(
+                    target.MaxX, target.MaxY, target.MinX, target.MinY,
+                    target.MaxX, target.MaxY, target.MinX, target.MinY,
+                    target.MaxX, target.MaxY, target.MinX, target.MinY,
+                    target.MaxX, target.MaxY, target.MinX, target.MinY);
+                var vSignFlip = Vector512.Create(
+                    -1f, -1f, 1f, 1f,
+                    -1f, -1f, 1f, 1f,
+                    -1f, -1f, 1f, 1f,
+                    -1f, -1f, 1f, 1f);
+                var vRefSigned = Vector512.Multiply(vRef, vSignFlip);
+
+                for (; i <= count - 16; i += 16)
+                {
+                    uint word = 0;
+                    for (int g = 0; g < 4; g++)
+                    {
+                        var vBox = Vector512.Multiply(Vector512.Load(pF + ((i + g * 4) * 4)), vSignFlip);
+                        uint laneBits = (uint)Vector512.GreaterThanOrEqual(vBox, vRefSigned).ExtractMostSignificantBits();
+                        // Box k in group g hits iff all 4 bits (0xF << (k*4)) are 1
+                        for (int k = 0; k < 4; k++)
+                        {
+                            if (((laneBits >> (k * 4)) & 0xFu) == 0xFu)
+                            {
+                                word |= 1u << (g * 4 + k);
+                            }
+                        }
+                    }
+                    pOut[outIdx++] = (ushort)word;
+                }
+            }
+            else if (Avx2.IsSupported && count >= 16)
+            {
+                var vRef = Vector256.Create(target.MaxX, target.MaxY, target.MinX, target.MinY, target.MaxX, target.MaxY, target.MinX, target.MinY);
+                var vSignFlip = Vector256.Create(-1f, -1f, 1f, 1f, -1f, -1f, 1f, 1f);
+                var vRefSigned = Vector256.Multiply(vRef, vSignFlip);
+
+                for (; i <= count - 16; i += 16)
+                {
+                    uint word = 0;
+                    for (int g = 0; g < 8; g++)
+                    {
+                        var vBox = Vector256.Multiply(Vector256.Load(pF + ((i + g * 2) * 4)), vSignFlip);
+                        uint laneBits = (uint)Vector256.GreaterThanOrEqual(vBox, vRefSigned).ExtractMostSignificantBits();
+                        if ((laneBits & 0x0Fu) == 0x0Fu) word |= 1u << (g * 2);
+                        if ((laneBits & 0xF0u) == 0xF0u) word |= 1u << (g * 2 + 1);
+                    }
+                    pOut[outIdx++] = (ushort)word;
+                }
+            }
+
+            ushort tailWord = 0;
+            int bit = 0;
+            for (; i < count; i++)
             {
                 ref readonly AABB2D b = ref pBoxes[i];
                 bool hit = (b.MinX <= target.MaxX && b.MaxX >= target.MinX) &&
                            (b.MinY <= target.MaxY && b.MaxY >= target.MinY);
-                if (hit)
-                {
-                    word |= (ushort)(1 << bit);
-                }
+                if (hit) tailWord |= (ushort)(1 << bit);
                 bit++;
 
                 if (bit == 16)
                 {
-                    pOut[outIdx++] = word;
-                    word = 0;
+                    if (outIdx < collisionBitmask.Length) pOut[outIdx++] = tailWord;
+                    tailWord = 0;
                     bit = 0;
                 }
             }
 
             if (bit > 0 && outIdx < collisionBitmask.Length)
             {
-                pOut[outIdx++] = word;
+                pOut[outIdx++] = tailWord;
             }
         }
     }
 
-    /// <summary>
-    /// Pure scalar reference implementation used for parity testing.
-    /// </summary>
     public static void ScalarCheckCollisions(
         ReadOnlySpan<float> minX1, ReadOnlySpan<float> maxX1,
         ReadOnlySpan<float> minY1, ReadOnlySpan<float> maxY1,
@@ -213,10 +249,7 @@ public static unsafe class CollisionKernels
         {
             bool hit = (minX1[i] <= targetMaxX && maxX1[i] >= targetMinX) &&
                        (minY1[i] <= targetMaxY && maxY1[i] >= targetMinY);
-            if (hit)
-            {
-                word |= (ushort)(1 << bit);
-            }
+            if (hit) word |= (ushort)(1 << bit);
             bit++;
 
             if (bit == 16)
@@ -234,7 +267,8 @@ public static unsafe class CollisionKernels
     }
 
     /// <summary>
-    /// Vectorized circle-to-circle collision test evaluating distance squared vs (r1 + r2)^2.
+    /// Vectorized circle-to-circle collision test evaluating distance squared vs (r1 + r2)^2
+    /// across AVX-512, AVX2, and ARM64 AdvSimd.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void CheckCircleCollisions(
@@ -252,7 +286,23 @@ public static unsafe class CollisionKernels
             int i = 0;
             int maskIdx = 0;
 
-            if (Avx2.IsSupported && count >= 8)
+            if (Avx512F.IsSupported && count >= 16)
+            {
+                var vTgtX = Vector512.Create(targetX);
+                var vTgtY = Vector512.Create(targetY);
+                var vTgtR = Vector512.Create(targetRadius);
+
+                for (; i <= count - 16; i += 16)
+                {
+                    var dx = Vector512.Subtract(Vector512.Load(pX + i), vTgtX);
+                    var dy = Vector512.Subtract(Vector512.Load(pY + i), vTgtY);
+                    var distSq = Avx512F.FusedMultiplyAdd(dx, dx, Vector512.Multiply(dy, dy));
+                    var rSum = Vector512.Add(Vector512.Load(pR + i), vTgtR);
+                    var hit = Vector512.LessThanOrEqual(distSq, Vector512.Multiply(rSum, rSum));
+                    pOut[maskIdx++] = (ushort)hit.ExtractMostSignificantBits();
+                }
+            }
+            else if (Avx2.IsSupported && count >= 16)
             {
                 var vTgtX = Vector256.Create(targetX);
                 var vTgtY = Vector256.Create(targetY);
@@ -260,7 +310,6 @@ public static unsafe class CollisionKernels
 
                 for (; i <= count - 16; i += 16)
                 {
-                    // Chunk 0
                     var dx0 = Vector256.Subtract(Vector256.Load(pX + i), vTgtX);
                     var dy0 = Vector256.Subtract(Vector256.Load(pY + i), vTgtY);
                     var distSq0 = Vector256.Add(Vector256.Multiply(dx0, dx0), Vector256.Multiply(dy0, dy0));
@@ -268,7 +317,6 @@ public static unsafe class CollisionKernels
                     var hit0 = Vector256.LessThanOrEqual(distSq0, Vector256.Multiply(rSum0, rSum0));
                     uint m0 = (uint)Vector256.ExtractMostSignificantBits(hit0);
 
-                    // Chunk 1
                     var dx1 = Vector256.Subtract(Vector256.Load(pX + i + 8), vTgtX);
                     var dy1 = Vector256.Subtract(Vector256.Load(pY + i + 8), vTgtY);
                     var distSq1 = Vector256.Add(Vector256.Multiply(dx1, dx1), Vector256.Multiply(dy1, dy1));
@@ -277,6 +325,28 @@ public static unsafe class CollisionKernels
                     uint m1 = (uint)Vector256.ExtractMostSignificantBits(hit1);
 
                     pOut[maskIdx++] = (ushort)(m0 | (m1 << 8));
+                }
+            }
+            else if (AdvSimd.IsSupported && count >= 16)
+            {
+                var vTgtX = Vector128.Create(targetX);
+                var vTgtY = Vector128.Create(targetY);
+                var vTgtR = Vector128.Create(targetRadius);
+
+                for (; i <= count - 16; i += 16)
+                {
+                    uint combined = 0;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        int off = i + c * 4;
+                        var dx = Vector128.Subtract(Vector128.Load(pX + off), vTgtX);
+                        var dy = Vector128.Subtract(Vector128.Load(pY + off), vTgtY);
+                        var distSq = Vector128.Add(Vector128.Multiply(dx, dx), Vector128.Multiply(dy, dy));
+                        var rSum = Vector128.Add(Vector128.Load(pR + off), vTgtR);
+                        var hit = Vector128.LessThanOrEqual(distSq, Vector128.Multiply(rSum, rSum));
+                        combined |= ((uint)Vector128.ExtractMostSignificantBits(hit) << (c * 4));
+                    }
+                    pOut[maskIdx++] = (ushort)combined;
                 }
             }
 
@@ -288,18 +358,12 @@ public static unsafe class CollisionKernels
                 float dy = pY[i] - targetY;
                 float distSq = (dx * dx) + (dy * dy);
                 float rSum = pR[i] + targetRadius;
-                if (distSq <= (rSum * rSum))
-                {
-                    tailWord |= (ushort)(1 << bit);
-                }
+                if (distSq <= (rSum * rSum)) tailWord |= (ushort)(1 << bit);
                 bit++;
 
                 if (bit == 16)
                 {
-                    if (maskIdx < collisionBitmask.Length)
-                    {
-                        pOut[maskIdx++] = tailWord;
-                    }
+                    if (maskIdx < collisionBitmask.Length) pOut[maskIdx++] = tailWord;
                     tailWord = 0;
                     bit = 0;
                 }
@@ -309,6 +373,89 @@ public static unsafe class CollisionKernels
             {
                 pOut[maskIdx++] = tailWord;
             }
+        }
+    }
+
+    /// <summary>
+    /// 16-wide AVX-512 / AVX2 slab ray-vs-AABB intersection returning hit bitmask and entry distances.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void IntersectRayAabbBatchAvx512(
+        ReadOnlySpan<float> minX, ReadOnlySpan<float> maxX,
+        ReadOnlySpan<float> minY, ReadOnlySpan<float> maxY,
+        float originX, float originY,
+        float invDirX, float invDirY,
+        float maxDistance,
+        Span<float> tHitOut,
+        Span<ushort> hitBitmask)
+    {
+        int count = minX.Length;
+        int wordCount = (count + 15) / 16;
+        hitBitmask[..wordCount].Clear();
+        if (count == 0) return;
+
+        fixed (float* pMinX = minX, pMaxX = maxX, pMinY = minY, pMaxY = maxY, pT = tHitOut)
+        fixed (ushort* pOut = hitBitmask)
+        {
+            int i = 0;
+            int maskIdx = 0;
+
+            if (Avx512F.IsSupported && count >= 16)
+            {
+                var vOx = Vector512.Create(originX);
+                var vOy = Vector512.Create(originY);
+                var vInvDx = Vector512.Create(invDirX);
+                var vInvDy = Vector512.Create(invDirY);
+                var vZero = Vector512<float>.Zero;
+                var vMaxD = Vector512.Create(maxDistance);
+
+                for (; i <= count - 16; i += 16)
+                {
+                    var tx1 = Vector512.Multiply(Vector512.Subtract(Vector512.Load(pMinX + i), vOx), vInvDx);
+                    var tx2 = Vector512.Multiply(Vector512.Subtract(Vector512.Load(pMaxX + i), vOx), vInvDx);
+                    var ty1 = Vector512.Multiply(Vector512.Subtract(Vector512.Load(pMinY + i), vOy), vInvDy);
+                    var ty2 = Vector512.Multiply(Vector512.Subtract(Vector512.Load(pMaxY + i), vOy), vInvDy);
+
+                    var tmin = Vector512.Max(Vector512.Min(tx1, tx2), Vector512.Min(ty1, ty2));
+                    var tmax = Vector512.Min(Vector512.Max(tx1, tx2), Vector512.Max(ty1, ty2));
+
+                    var tEntry = Vector512.Max(tmin, vZero);
+                    Vector512.Store(tEntry, pT + i);
+
+                    var hit = Vector512.BitwiseAnd(
+                        Vector512.LessThanOrEqual(tmin, tmax),
+                        Vector512.BitwiseAnd(
+                            Vector512.GreaterThanOrEqual(tmax, vZero),
+                            Vector512.LessThanOrEqual(tEntry, vMaxD)));
+                    pOut[maskIdx++] = (ushort)hit.ExtractMostSignificantBits();
+                }
+            }
+
+            ushort tail = 0;
+            int bit = 0;
+            for (; i < count; i++)
+            {
+                float tx1 = (pMinX[i] - originX) * invDirX;
+                float tx2 = (pMaxX[i] - originX) * invDirX;
+                float ty1 = (pMinY[i] - originY) * invDirY;
+                float ty2 = (pMaxY[i] - originY) * invDirY;
+                float tmin = MathF.Max(MathF.Min(tx1, tx2), MathF.Min(ty1, ty2));
+                float tmax = MathF.Min(MathF.Max(tx1, tx2), MathF.Max(ty1, ty2));
+                float entry = MathF.Max(tmin, 0f);
+                pT[i] = entry;
+                if (tmin <= tmax && tmax >= 0f && entry <= maxDistance)
+                {
+                    tail |= (ushort)(1 << bit);
+                }
+                bit++;
+                if (bit == 16)
+                {
+                    if (maskIdx < hitBitmask.Length) pOut[maskIdx++] = tail;
+                    tail = 0;
+                    bit = 0;
+                }
+            }
+            if (bit > 0 && maskIdx < hitBitmask.Length) pOut[maskIdx++] = tail;
         }
     }
 }

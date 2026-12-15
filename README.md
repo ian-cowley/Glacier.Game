@@ -10,7 +10,7 @@
 [![Website](https://img.shields.io/badge/Website-glaciersoftware.dev-06b6d4.svg)](https://glaciersoftware.dev/)
 [![Glacier Ecosystem](https://img.shields.io/badge/Glacier-Ecosystem-0891b2.svg)](https://github.com/ian-cowley/Glacier.Ecosystem)
 
-`Glacier.Game` is a Native AOT-compatible 2D game, physics, and simulation engine for `.NET 10+`. It pairs a 64-byte aligned Structure-of-Arrays (SoA) Entity Component System with AVX-512/AVX2 physics and spatial hash collision kernels, using `Glacier.Desktop` for windowing/audio and `Glacier.Graphics` for sprite rendering.
+`Glacier.Game` is a Native AOT-compatible 2D/3D game, physics, and simulation engine for `.NET 10+`. It pairs a 64-byte aligned Structure-of-Arrays (SoA) Entity Component System (`256`-component masks, parallel DAG scheduler, change-detection, unmanaged `EntityCommandBuffer`) with AVX-512/AVX2/NEON physics, SAH `DynamicBvh2D`/`3D` raycasts/shapecasts, swept CCD + XPBD constraint solvers, GPU-driven Direct3D 12 (DXIL) & Vulkan (SPIR-V) instanced sprite rendering, SIMD spatial audio, sprite/skeletal animation, greedy-merged tilemaps, asset hot-reloading, and native CUDA/ROCm HIP/Vulkan RL compute bridges.
 
 Simulation state stays in contiguous unmanaged buffers, moving directly between `World` archetypes, `Glacier.Polaris` DataFrames, `Glacier.Tensor` observation/action arrays, and `Glacier.Gpu` compute buffers without serialization overhead.
 
@@ -56,28 +56,34 @@ Set `Headless = true` in `WindowConfig` and call `engine.Step(1f / 60f)` for CI 
 
 | Area | Core Types | Engineering Edge |
 | :--- | :--- | :--- |
-| **Archetype SoA ECS** | `World`, `ArchetypeTable`, `Query<T1, ...>()` | 64-byte aligned unmanaged component chunks with `ObjectDisposedException` guards |
-| **SIMD Physics & Collision** | `PhysicsKernels`, `SimdPhysicsSystem`, `SpatialGrid2D`, `CollisionKernels` | 16-wide AVX-512 Euler integration and AABB narrowphase checks |
-| **Windowing, Input & Audio** | `GameEngine`, `SpriteBatch`, `AudioManager` | Fixed-timestep loop wired to `Glacier.Desktop` windows and 48 kHz audio mixing |
-| **Data & RL Interop** | `PolarisExtensions`, `TensorExtensions`, `GpuGameBridge` | Zero-copy `[N, 4]` observation and `[N, 2]` action tensors over `Glacier.Tensor` / `Glacier.Gpu` |
+| **Parallel Archetype ECS** | `World`, `SystemScheduler`, `EntityCommandBuffer`, `Query<T1..T6>`, `CachedQuery<T1, T2>` | `256`-component masks, lock-free DAG waves (`0 B` steady-state), `.Without<T>()`, `.ChangedSince<T>()`, single-table `BuildEntity()` |
+| **SIMD + XPBD + BVH Physics** | `PhysicsKernels`, `CollisionKernels`, `DynamicBvh2D`/`3D`, `ContinuousCollision2D`, `XpbdSolver2D`/`3D` | Aligned AVX-512/AVX2/NEON integration, SAH BVH raycasts/shapecasts, swept-TOI anti-tunneling, compliance-based 2D/3D constraints |
+| **Direct3D 12 & Vulkan Rendering** | `GpuSpriteRenderer`, `SpriteBatch`, `Texture2D`, `GlacierGraphicsGameRenderer`, `Mesh3D` | Native D3D12 (DXIL) & Vulkan (SPIR-V) instanced sprite pipelines over `Glacier.Desktop.IGpuSwapchain` + CPU UV raster fallback |
+| **Audio, Animation, Tilemaps, Assets** | `AudioMixer`, `SpatialAudioSystem`, `WavDecoder`, `SpriteAnimatorSystem`, `Skeleton3D`, `TilemapChunk`, `AssetServer` | Real-time 32+ voice SIMD mixer, 2D/3D spatial attenuation/Doppler, greedy-merged tilemap colliders, debounced hot-reload |
+| **GPU Compute & ML Interop** | `GpuGameBridge`, `TensorExtensions`, `PolarisExtensions` | Native NVIDIA CUDA PTX, AMD ROCm/HIP COv5 HSACO, Vulkan SPIR-V, `DeviceResidentTensor<float>`, zero-boxing `DataFrame` |
 
 ## Benchmarks
 
-Measured on Windows 11 (`AMD Ryzen AI 9 HX 370`, `.NET 10.0.15` Release x64) via `Glacier.Game.Benchmarks --standalone`:
+Measured on Windows 11 (`AMD Ryzen AI 9 HX 370`, `NVIDIA GeForce RTX 4060 Laptop GPU`, `AMD Radeon 890M Graphics`, `.NET 10.0.16` Release x64) via `Glacier.Game.Benchmarks --standalone`:
 
 | Workload | Entities / Targets | Time / Step | Throughput |
 | :--- | :---: | :---: | :---: |
-| AVX-512 Euler Integration (`PhysicsKernels.IntegrateEuler`) | 250,000 | `0.0545 ms` | `4,590.31M entities/s` |
-| 64-Byte Aligned ECS Physics (`SimdPhysicsSystem`) | 250,000 | `0.0768 ms` | `3,254.10M entities/s` |
-| ECS SoA Multi-Archetype `Query` Traversal | 250,000 | `0.1571 ms` | `1,591.46M entities/s` |
-| AVX-512 16-Wide AABB Collision (`CheckCollisionsAvx512`) | 100,000 | `0.0123 ms` | `8,153.15M targets/s` |
+| AVX-512 Euler Integration (`PhysicsKernels.IntegrateEuler`) | 250,000 | `0.0284 ms` | `8,814.52M entities/s` |
+| 64-Byte Aligned ECS Physics (`SimdPhysicsSystem`) | 250,000 | `0.0660 ms` | `3,789.91M entities/s` |
+| ECS SoA Multi-Archetype `Query` Traversal | 250,000 | `0.3167 ms` | `789.46M entities/s` |
+| AVX-512 16-Wide AABB Collision (`CheckCollisionsAvx512`) | 100,000 | `0.0120 ms` | `8,308.48M targets/s` |
+| `DynamicBvh2D` SAH Raycasts | 10,000 bodies | `6.496 us/ray` | `153.9k rays/s` |
+| `AudioMixer` 32-Voice Stereo SIMD Mix (48 kHz) | 512 frames | `0.0196 ms/buf` | `545x` real-time |
+| `GpuGameBridge` Particle Step (CUDA RTX 4060, w/ PCIe round-trip) | 100,000 | `0.820 ms` | `122.02M particles/s` |
+| `GpuGameBridge` Particle Step (ROCm/HIP Radeon 890M COv5) | 100,000 | `16.482 ms` | `6.07M particles/s` |
+| `GpuGameBridge` Particle Step (Vulkan SPIR-V) | 100,000 | `42.040 ms` | `2.38M particles/s` |
 
 ## Go Deeper
 
 - [Tutorial 01: Getting Started](docs/tutorials/01_getting_started.md) — run the headless/interactive sample and step your first ECS world
 - [User Manual](docs/manual.md) — `GameEngine`, ECS queries, physics/collision setup, input/audio, and Polaris/Tensor interop
 - [Architecture](docs/architecture.md) — archetype memory layout, spatial grid broadphase, SIMD kernels, and HAL wiring
-- [Benchmarks](docs/benchmarks.md) and [Changelog](CHANGELOG.md) — full measurements (`83` passing tests) and release history
+- [Benchmarks](docs/benchmarks.md) and [Changelog](CHANGELOG.md) — full measurements (`102` passing tests) and release history
 - [Sample Simulation](samples/Glacier.Game.Sample/Program.cs) — runnable interactive and `--headless` particle/collision demo
 
 ## Part of the Glacier Ecosystem

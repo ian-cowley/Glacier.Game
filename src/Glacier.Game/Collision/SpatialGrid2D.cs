@@ -49,6 +49,7 @@ public sealed unsafe class SpatialGrid2D : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Clear()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         _entryCount = 0;
         NativeMemory.Fill(_cellHeads, checked((nuint)sizeof(int) * (nuint)(uint)_cellCount), 0xFF); // -1
     }
@@ -56,6 +57,7 @@ public sealed unsafe class SpatialGrid2D : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Insert(int entityId, float x, float y)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (entityId < 0) return;
         InsertIntoBucket(entityId, ComputeCellHash(x, y));
     }
@@ -63,6 +65,7 @@ public sealed unsafe class SpatialGrid2D : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void InsertBounds(int entityId, float minX, float maxX, float minY, float maxY)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (entityId < 0) return;
         if (maxX < minX) (minX, maxX) = (maxX, minX);
         if (maxY < minY) (minY, maxY) = (maxY, minY);
@@ -174,6 +177,7 @@ public sealed unsafe class SpatialGrid2D : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int QueryNeighbors(float x, float y, Span<int> results)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         int cellX = (int)MathF.Floor(x * _invCellSize);
         int cellY = (int)MathF.Floor(y * _invCellSize);
 
@@ -213,6 +217,7 @@ public sealed unsafe class SpatialGrid2D : IDisposable
 
     public int QueryBounds(float minX, float maxX, float minY, float maxY, Span<int> results)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (maxX < minX) (minX, maxX) = (maxX, minX);
         if (maxY < minY) (minY, maxY) = (maxY, minY);
 
@@ -301,6 +306,7 @@ public sealed unsafe class SpatialGrid2D : IDisposable
 
     public int QueryBounds(float minX, float maxX, float minY, float maxY, ref int[] buffer)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (maxX < minX) (minX, maxX) = (maxX, minX);
         if (maxY < minY) (minY, maxY) = (maxY, minY);
 

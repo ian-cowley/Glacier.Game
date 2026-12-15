@@ -26,9 +26,19 @@ public sealed class GameTime
     public float DeltaTime => (float)ElapsedTime.TotalSeconds;
 
     /// <summary>
-    /// Total number of rendered frames.
+    /// Total number of rendered or stepped frames.
     /// </summary>
     public long FrameCount { get; internal set; }
+
+    /// <summary>
+    /// Monotonic 32-bit simulation tick counter for ECS change-detection queries.
+    /// </summary>
+    public uint Tick => (uint)FrameCount;
+
+    /// <summary>
+    /// Fixed simulation step duration in seconds configured on the engine.
+    /// </summary>
+    public float FixedDeltaTime { get; internal set; } = 1f / 240f;
 
     /// <summary>
     /// Real-time measured frames per second (smoothed).

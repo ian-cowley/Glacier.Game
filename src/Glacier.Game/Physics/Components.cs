@@ -52,6 +52,24 @@ public struct Acceleration2D : IEquatable<Acceleration2D>
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct Rotation2D : IEquatable<Rotation2D>
+{
+    public float AngleRadians;
+
+    public Rotation2D(float angleRadians) => AngleRadians = angleRadians;
+    public bool Equals(Rotation2D other) => AngleRadians.Equals(other.AngleRadians);
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct AngularVelocity2D : IEquatable<AngularVelocity2D>
+{
+    public float RadiansPerSecond;
+
+    public AngularVelocity2D(float radiansPerSecond) => RadiansPerSecond = radiansPerSecond;
+    public bool Equals(AngularVelocity2D other) => RadiansPerSecond.Equals(other.RadiansPerSecond);
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
 public struct AABB2D : IEquatable<AABB2D>
 {
     public float MinX;
@@ -80,6 +98,19 @@ public struct AABB2D : IEquatable<AABB2D>
         return MinX <= other.MaxX && MaxX >= other.MinX &&
                MinY <= other.MaxY && MaxY >= other.MinY;
     }
+
+    public AABB2D Translated(float dx, float dy) =>
+        new(MinX + dx, MinY + dy, MaxX + dx, MaxY + dy);
+
+    public static AABB2D Union(in AABB2D a, in AABB2D b) =>
+        new(MathF.Min(a.MinX, b.MinX), MathF.Min(a.MinY, b.MinY),
+            MathF.Max(a.MaxX, b.MaxX), MathF.Max(a.MaxY, b.MaxY));
+
+    public float HalfPerimeter => (MaxX - MinX) + (MaxY - MinY);
+
+    public bool Contains(in AABB2D other) =>
+        MinX <= other.MinX && MaxX >= other.MaxX &&
+        MinY <= other.MinY && MaxY >= other.MaxY;
 
     public bool Equals(AABB2D other) =>
         MinX.Equals(other.MinX) && MinY.Equals(other.MinY) &&
@@ -120,10 +151,104 @@ public struct RigidBody2D : IEquatable<RigidBody2D>
         IsStatic = (byte)(isStatic ? 1 : 0);
     }
 
+    public static RigidBody2D Dynamic(float mass = 1.0f, float restitution = 0.5f, float drag = 0.01f) =>
+        new(mass, restitution, drag, isStatic: false);
+
+    public static RigidBody2D Static(float restitution = 0.5f) =>
+        new(0f, restitution, 0f, isStatic: true);
+
     public bool Equals(RigidBody2D other) =>
         Mass.Equals(other.Mass) &&
         InvMass.Equals(other.InvMass) &&
         Restitution.Equals(other.Restitution) &&
         Drag.Equals(other.Drag) &&
         IsStatic == other.IsStatic;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct PhysicsMaterial2D : IEquatable<PhysicsMaterial2D>
+{
+    public float Friction;
+    public float Restitution;
+    public float Compliance;
+
+    public PhysicsMaterial2D(float friction = 0.4f, float restitution = 0.3f, float compliance = 0f)
+    {
+        Friction = friction;
+        Restitution = restitution;
+        Compliance = compliance;
+    }
+
+    public bool Equals(PhysicsMaterial2D other) =>
+        Friction.Equals(other.Friction) && Restitution.Equals(other.Restitution) && Compliance.Equals(other.Compliance);
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct CollisionFilter : IEquatable<CollisionFilter>
+{
+    public uint Layer;
+    public uint Mask;
+
+    public static readonly CollisionFilter Default = new(1u, uint.MaxValue);
+
+    public CollisionFilter(uint layer, uint mask)
+    {
+        Layer = layer;
+        Mask = mask;
+    }
+
+    public bool CanCollideWith(in CollisionFilter other) =>
+        (Layer & other.Mask) != 0 && (other.Layer & Mask) != 0;
+
+    public bool Equals(CollisionFilter other) => Layer == other.Layer && Mask == other.Mask;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct CcdBody2D : IEquatable<CcdBody2D>
+{
+    public byte Enabled;
+    public float MotionThreshold;
+
+    public CcdBody2D(bool enabled = true, float motionThreshold = 0.25f)
+    {
+        Enabled = (byte)(enabled ? 1 : 0);
+        MotionThreshold = motionThreshold;
+    }
+
+    public bool Equals(CcdBody2D other) => Enabled == other.Enabled && MotionThreshold.Equals(other.MotionThreshold);
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct ContactManifold2D
+{
+    public int EntityIdA;
+    public int EntityIdB;
+    public float NormalX;
+    public float NormalY;
+    public float Penetration;
+    public float ContactX;
+    public float ContactY;
+    public float Restitution;
+    public float Friction;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct DistanceJoint2D : IEquatable<DistanceJoint2D>
+{
+    public Glacier.Game.Ecs.Entity EntityA;
+    public Glacier.Game.Ecs.Entity EntityB;
+    public float RestLength;
+    public float Compliance;
+
+    public DistanceJoint2D(Glacier.Game.Ecs.Entity entityA, Glacier.Game.Ecs.Entity entityB, float restLength, float compliance = 0f)
+    {
+        EntityA = entityA;
+        EntityB = entityB;
+        RestLength = restLength;
+        Compliance = compliance;
+    }
+
+    public bool Equals(DistanceJoint2D other) =>
+        EntityA.Equals(other.EntityA) && EntityB.Equals(other.EntityB) &&
+        RestLength.Equals(other.RestLength) && Compliance.Equals(other.Compliance);
 }
