@@ -1,10 +1,10 @@
-# Glacier.Game User Manual (`v1.2.1`)
+# Glacier.Game User Manual (`v2.0.1`)
 
-`Glacier.Game` is a Native-AOT-compatible 2D engine built on an archetype Structure-of-Arrays (SoA) ECS, AVX-512/AVX2 physics and collision kernels, `Glacier.Desktop` windowing and audio, and `Glacier.Graphics` rendering.
+`Glacier.Game` is a Native AOT-compatible 2D/3D game engine built on an archetype Structure-of-Arrays (SoA) ECS, parallel DAG scheduler, SAH BVH / CCD / XPBD physics, `Glacier.Desktop 2.0.0` windowing and `IGpuSwapchain` presentation, `Glacier.Graphics 2.0.0` rendering, `Glacier.Tensor 2.0.0` interop, and `Glacier.Gpu 2.0.0` multi-vendor compute.
 
 ## 1. Engine Lifecycle (`GameEngine`)
 
-`GameEngine` coordinates the `World`, fixed-timestep simulation loop, window swapchain, input tracking, sprite rendering, and audio mixing.
+`GameEngine` coordinates the `World`, fixed-timestep simulation loop, window swapchain, input tracking, sprite/GPU rendering, `AssetServer` hot-reload, and spatial audio mixing.
 
 ```csharp
 using Glacier.Desktop.Windowing;
@@ -23,7 +23,7 @@ using var engine = new GameEngine(config);
 
 engine.Load += () =>
 {
-    // Spawn initial entities or load sprites
+    // Spawn initial entities or load textures/audio via engine.Assets
 };
 
 engine.Update += time =>
@@ -58,17 +58,18 @@ for (int frame = 0; frame < 600; frame++)
 | Member | Description |
 | :--- | :--- |
 | `World` | The primary archetype ECS `World` instance (default capacity `65536`). |
-| `Renderer` / `Swapchain` | Active `IRenderer` (`GlacierGraphicsGameRenderer` by default) and `ISwapchain`. |
+| `Assets` | `AssetServer` providing generational handles and debounced hot-reloading. |
+| `Renderer` / `Swapchain` | Active `IRenderer` (`GlacierGraphicsGameRenderer` or `GpuSpriteRenderer`) and `ISwapchain` / `IGpuSwapchain`. |
 | `Input` / `MousePosition` / `IsLeftMouseDown` / `IsRightMouseDown` | Input state populated from window events. |
 | `AudioDevice` / `AudioStream` / `Audio` | 48 kHz stereo `AudioManager` from `Glacier.Desktop` (nullable if no audio device exists). |
 | `Time` / `Config` / `IsRunning` | Fixed-timestep clock, window config, and run flag. |
 | `Load`, `Update`, `RenderFrame`, `KeyDown` | Lifecycle and input events. |
 
-## 2. Archetype ECS (`World`, `ArchetypeTable`, `Query`)
+## 2. Parallel Archetype ECS (`World`, `SystemScheduler`, `EntityCommandBuffer`)
 
 ### Creating Entities & Components
 
-`World` accepts 2-, 3-, or 4-component generic spawn helpers so entities go directly into the matching archetype table without transitional allocations:
+`World` accepts 2-, 3-, or 4-component generic spawn helpers and `EntityBuilder` so entities go directly into the matching 256-bit `ComponentMask` archetype table without transitional allocations:
 
 ```csharp
 using Glacier.Game.Ecs;
@@ -87,11 +88,11 @@ Entity e2 = world.CreateEntity(
     RigidBody2D.Dynamic(mass: 2.0f, restitution: 0.8f));
 ```
 
-Empty entities can be created via `world.CreateEntity()`. Disposing `World` disposes all underlying native-aligned `ArchetypeTable` buffers; calling mutating/query methods after disposal throws `ObjectDisposedException`.
+Disposing `World` releases all underlying 64-byte aligned `ArchetypeTable` buffers; calling mutating/query methods after disposal throws `ObjectDisposedException`.
 
-### Contiguous SoA Queries
+### Contiguous SoA Queries & Change Detection
 
-`world.Query<T1, ...>()` iterates over matching archetype chunks, exposing flat `Span<T>` views for each component alongside `Entities`:
+`world.Query<T1, ...>()` (up to arity 6, plus `CachedQuery<T1, T2>`) iterates over matching archetype chunks with `.With<T>()`, `.Without<T>()`, and `.ChangedSince<T>(uint)` filters:
 
 ```csharp
 foreach (var chunk in world.Query<Position2D, Velocity2D>())
@@ -106,18 +107,20 @@ foreach (var chunk in world.Query<Position2D, Velocity2D>())
 }
 ```
 
-## 3. Physics & Collision
+### Parallel DAG Scheduling & Deferred Structural Changes
+
+Implement `IScheduledSystem` (`Reads<T>()`, `Writes<T>()`, `SystemStage`) and execute systems through `SystemScheduler`, queueing structural mutations via `EntityCommandBuffer.Playback(world)`.
+
+## 3. Physics, BVH & Collision
 
 ### Built-In Physics Components
 
-- `Position2D(float X, float Y)` and `Velocity2D(float Vx, float Vy)` and `Acceleration2D(float Ax, float Ay)`
-- `AABB2D(float MinX, float MinY, float MaxX, float MaxY)` with `AABB2D.FromCenterAndExtents(...)` and `Overlaps(...)`
-- `CircleCollider2D(float Radius)`
-- `RigidBody2D` (`Mass`, `InvMass`, `Restitution`, `Drag`, `IsStatic`, plus `RigidBody2D.Dynamic(...)` and `RigidBody2D.Static(...)`)
+- 2D: `Position2D`, `Velocity2D`, `Acceleration2D`, `AABB2D`, `CircleCollider2D`, `RigidBody2D`, `DistanceJoint2D`
+- 3D: `Transform3D`, `LocalToWorld3D`, `Parent`, `Velocity3D`, `AABB3D`, `SphereCollider3D`, `RigidBody3D`
 
-### `SimdPhysicsSystem` & `CollisionSystem`
+### `SimdPhysicsSystem`, `CollisionSystem`, `DynamicBvh2D`/`3D` & `XpbdSolver2D`/`3D`
 
-Add systems either to `engine.AddSystem(...)` or directly to `world.AddSystem(...)`:
+Add systems to `engine.AddSystem(...)` or `world.AddSystem(...)`:
 
 ```csharp
 using Glacier.Game.Collision;
@@ -134,25 +137,26 @@ engine.AddSystem(new CollisionSystem(
     maxEntities: 300_000));
 ```
 
-For custom tight loops outside `ISystem`, `PhysicsKernels.IntegrateEuler(...)` and `CollisionKernels.CheckCollisionsAvx512(...)` can be called directly on `Span<float>` arrays.
+- Use `DynamicBvh2D` / `DynamicBvh3D` for O(log N) `QueryAabb`, `Raycast2D`/`3D`, and `ShapeCastCircle2D`.
+- Use `ContinuousCollision2D` for swept-TOI checks and `XpbdSolver2D` / `XpbdSolver3D` for compliance-based constraints.
+- Call `PhysicsKernels.IntegrateEuler(...)` and `CollisionKernels.CheckCollisionsAvx512(...)` directly on `Span<float>` arrays in custom loops.
 
-## 4. `Glacier.Polaris` & `Glacier.Tensor` Interop
+## 4. `Glacier.Polaris`, `Glacier.Tensor 2.0.0` & `Glacier.Gpu 2.0.0` Interop
 
 ### Exporting/Importing State to DataFrames
 
-`PolarisExtensions` snapshots `Position2D` and `Velocity2D` into a 5-column `DataFrame` (`EntityId`, `X`, `Y`, `Vx`, `Vy`) and writes updated coordinates back into `World`:
+`PolarisExtensions` snapshots `Position2D` and `Velocity2D` into a 5-column `DataFrame` (`EntityId`, `X`, `Y`, `Vx`, `Vy`) and writes updated coordinates back into `World` using zero-boxing chunk traversal:
 
 ```csharp
 using Glacier.Game.Interop;
 
 var df = world.ExportToDataFrame(entitiesSpan);
-// Analyze or filter trajectories in Glacier.Polaris, then apply updates:
 world.ImportFromDataFrame(df);
 ```
 
-### RL Observation & Action Tensors
+### RL Observation, Action Tensors & `GpuGameBridge`
 
-`TensorExtensions` and `GpuGameBridge` connect ECS simulations to tensor workloads without manual marshaling loops:
+`TensorExtensions` and `GpuGameBridge` connect ECS simulations to `Glacier.Tensor 2.0.0` and `Glacier.Gpu 2.0.0` (`Auto`, `CpuSimd`, `Cuda`, `Hip`, `Vulkan`), including device-resident `DeviceResidentTensor<float>` pipelines (`SimulateParticlesResident`, `PackDeviceObservations`, `ApplyDeviceActions`):
 
 ```csharp
 using Glacier.Game.Interop;
@@ -164,12 +168,10 @@ var observations = world.ToObservationTensor(entitiesSpan);
 world.ApplyActionTensor(entitiesSpan, actionsTensor);
 ```
 
-## 5. GPU Rendering, Physics Solvers, Audio, Animation, Tilemaps & Assets (v2.0.0)
+## 5. GPU Rendering, Spatial Audio, Animation, Tilemaps & Assets
 
-- **GPU-Driven Instanced Sprites (`GpuSpriteRenderer`)**: Enable `UseGpuSpriteRenderer = true` in `WindowConfig` (or instantiate `new GpuSpriteRenderer(gpuSwapchain)`) to draw up to 262k instanced quads per frame on Direct3D 12 (DXIL) or Vulkan (SPIR-V) with zero CPU framebuffer staging.
-- **Parallel DAG Scheduling & Structural Buffers**: Implement `IScheduledSystem` to declare `Reads<T>()`, `Writes<T>()`, and `SystemStage` ordering; queue deferred structural changes cleanly via `EntityCommandBuffer.Playback(world)`.
-- **BVH, CCD & XPBD Solvers**: Use `DynamicBvh2D`/`DynamicBvh3D` for O(log N) `QueryAabb`, `Raycast2D`/`3D`, and `ShapeCastCircle2D`, paired with `XpbdSolver2D` (`CcdBody2D` anti-tunneling + `DistanceJoint2D`) and `XpbdSolver3D`.
-- **Audio, Animation, Tilemaps & Hot-Reload**: Load WAVs via `WavDecoder`, mix 32+ voices in real time with `AudioMixer` + `SpatialAudioSystem`, animate sprite sheets/skeletons via `SpriteAnimatorSystem` + `Skeleton3D`, build greedy-merged colliders from `TilemapChunk`, and stream asset updates automatically through `GameEngine.Assets`.
+- **GPU-Driven Instanced Sprites (`GpuSpriteRenderer`)**: Enable `UseGpuSpriteRenderer = true` in `WindowConfig` (or instantiate `new GpuSpriteRenderer(gpuSwapchain)`) to draw instanced quads on Direct3D 12 (DXIL) or Vulkan (SPIR-V) via `IGpuSwapchain`; `GlacierGraphicsGameRenderer` provides CPU scanline UV sampling over `Glacier.Graphics 2.0.0` (`Texture2D`, `SpriteBatch`, `Mesh3D`).
+- **Audio, Animation & Tilemaps**: Load WAVs via `WavDecoder`, mix 32+ voices in real time with SIMD `AudioMixer` + 2D/3D `SpatialAudioSystem`, animate sprite sheets/skeletons via `SpriteSheetAtlas`, `SpriteAnimatorSystem`, and `Skeleton2D`/`Skeleton3D`, and build greedy-merged colliders from `TilemapChunk`.
 
 ## 6. Building & Running Benchmarks
 

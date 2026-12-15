@@ -1,51 +1,44 @@
 # Glacier.Game Architecture
 
-`Glacier.Game` is structured around data-oriented SoA storage so that every system—physics integration, broadphase collision, rendering, and tensor export—reads contiguous unmanaged memory blocks with minimal cache misses or GC pressure.
+`Glacier.Game` (`v2.0.1`) is structured around data-oriented SoA storage so that parallel ECS scheduling, broadphase/BVH collision, XPBD/CCD physics, GPU-driven sprite rendering, and tensor/compute interop read contiguous unmanaged memory blocks with minimal cache misses or GC pressure. It integrates `Glacier.Desktop 2.0.0`, `Glacier.Gpu 2.0.0`, `Glacier.Graphics 2.0.0`, `Glacier.Tensor 2.0.0`, and `Glacier.Polaris`.
 
 ## Module Map
 
 ```text
 Glacier.Game
 ├── Core/         GameEngine loop, WindowConfig, GameTime, InputState
-├── Ecs/          World, ArchetypeTable (256-bit masks, ChangeTicks), SystemScheduler (DAG), EntityCommandBuffer, Query<T1..T6>, TransformHierarchySystem
+├── Ecs/          World, ArchetypeTable (256-bit ComponentMask, ChangeTicks), SystemScheduler (DAG), EntityCommandBuffer, Query<T1..T6>, TransformHierarchySystem
 ├── Physics/      2D/3D components, PhysicsKernels (AVX-512/AVX2/NEON), ContinuousCollision2D, XpbdSolver2D/3D
 ├── Collision/    SpatialGrid2D, DynamicBvh2D/3D (SAH/AVL + ray/shapecasts), CollisionKernels, CollisionSystem
 ├── Audio/        WavDecoder, AudioManager, AudioMixer (SIMD voices), SpatialAudioSystem (2D/3D Doppler)
 ├── Animation/    SpriteSheetAtlas, SpriteAnimatorSystem, AnimationCurve*, Skeleton2D/3D
 ├── Tilemap/      TilemapChunk (greedy collider merging & instanced sprite emission)
 ├── Assets/       AssetServer (generational handles, PNG/JPEG/WAV, debounced hot-reload)
-├── Rendering/    GpuSpriteRenderer (D3D12 DXIL & Vulkan SPIR-V), GlacierGraphicsGameRenderer (UV fallback), SpriteBatch, Texture2D, Mesh3D
+├── Rendering/    GpuSpriteRenderer (D3D12 DXIL & Vulkan SPIR-V over IGpuSwapchain), GlacierGraphicsGameRenderer (UV fallback), SpriteBatch, Texture2D, Mesh3D
 ├── Kernels/      CUDA PTX, ROCm/HIP COv5 HSACO, DXIL, and SPIR-V shader/compute blobs
 └── Interop/      PolarisExtensions (DataFrame), TensorExtensions (host & CUDA DeviceResidentTensor), GpuGameBridge
 ```
 
-## 1. Archetype SoA Storage (`World` & `ArchetypeTable`)
+## 1. Parallel Archetype SoA ECS (`World`, `ArchetypeTable`, `SystemScheduler`)
 
-Entities sharing the same sorted `ComponentId` set belong to one `ArchetypeTable`. Each component column is stored in a dedicated 64-byte aligned buffer (`NativeMemory.AlignedAlloc`), enabling direct `Vector512<float>` and `Vector256<float>` loads across contiguous fields such as `Position2D` and `Velocity2D`.
+Entities sharing the same sorted `ComponentId` set belong to one `ArchetypeTable` (256-bit `ComponentMask` `W0..W3`). Each component column is stored in a 64-byte aligned buffer (`NativeMemory.AlignedAlloc`), enabling direct `Vector512<float>` and `Vector256<float>` loads across contiguous fields such as `Position2D` and `Velocity2D`:
 
-- **Direct Multi-Component Spawn**: `World.CreateEntity<T1, T2>(...)` through `<T1, T2, T3, T4>` resolves the target archetype signature in one lookup and appends directly to its columns.
-- **Chunk Iteration**: `World.Query<T1, ...>()` walks matching archetypes and yields typed `Span<T>` slices for each column without boxing or reflection.
-- **Deterministic Cleanup**: `ArchetypeTable.Dispose()` releases native buffers and guards subsequent accesses with `ObjectDisposedException`.
+- **Direct Multi-Component Spawn & Builders**: `World.CreateEntity<T1, ...>(...)` and `EntityBuilder` place entities directly into the target archetype without transitional copies.
+- **Chunk Iteration & Filters**: `World.Query<T1..T6>()` and `CachedQuery<T1, T2>` yield typed `Span<T>` slices with `.With<T>()`, `.Without<T>()`, and `.ChangedSince<T>(uint)` column change-detection without boxing or reflection.
+- **DAG Scheduling & Structural Buffers**: `SystemScheduler` executes `IScheduledSystem` stages in parallel across disjoint component accesses; `EntityCommandBuffer` records deferred spawns/destroys/adds cleanly without heap churn; `TransformHierarchySystem` propagates parent-child transforms.
+- **Deterministic Cleanup**: `ArchetypeTable.Dispose()` and `World.Dispose()` release native buffers and guard subsequent accesses with `ObjectDisposedException`.
 
-## 2. Physics & Collision Pipeline
+## 2. Physics, BVH & Collision Pipeline
 
-### `SimdPhysicsSystem` & `PhysicsKernels`
+- **Vectorized Euler & XPBD/CCD Solvers**: `SimdPhysicsSystem` and `PhysicsKernels.IntegrateEuler` run AVX-512/AVX2 updates (`8,814.52M entities/sec` at `250k` entities); `ContinuousCollision2D` computes swept TOI; `XpbdSolver2D` and `XpbdSolver3D` solve compliance-based contacts and `DistanceJoint2D` constraints across `Transform3D`, `RigidBody3D`, and `SphereCollider3D`.
+- **Spatial Hash & Dynamic BVH**: `CollisionSystem` pairs `SpatialGrid2D` stamped deduplication with `CollisionKernels.CheckCollisionsAvx512` (`8,308.48M targets/sec`), while `DynamicBvh2D` and `DynamicBvh3D` provide flat-array SAH trees for `QueryAabb`, `Raycast2D`/`3D` (`6.496 us/ray`), and `ShapeCastCircle2D`.
 
-`SimdPhysicsSystem` iterates over matching archetypes containing `(Position2D, Velocity2D)` and executes vectorized position/velocity updates plus world-bounds restitution. Standalone hot paths can invoke `PhysicsKernels.IntegrateEuler(...)` directly over raw `float` spans.
+## 3. Windowing, GPU Rendering, Audio & Assets (`Glacier.Desktop` + `Glacier.Graphics 2.0.0`)
 
-### `CollisionSystem` (`SpatialGrid2D` + `CollisionKernels`)
+- **Presentation**: `GameEngine` delegates OS window creation (`GlacierGameWindowFactory`), event polling, input, swapchains, and 48 kHz audio to `Glacier.Desktop 2.0.0`. `GpuSpriteRenderer` draws instanced sprites directly onto `Glacier.Desktop.IGpuSwapchain` (Direct3D 12 DXIL and Vulkan 1.2 SPIR-V), while `GlacierGraphicsGameRenderer` and `SpriteBatch` provide `Glacier.Graphics 2.0.0` CPU scanline UV sampling and headless stepping (`WindowConfig.Headless = true`).
+- **Audio, Animation, Tilemaps & Assets**: `WavDecoder`, SIMD `AudioMixer` (`545x` real-time for 32 voices), and `SpatialAudioSystem` handle audio; `SpriteSheetAtlas`, `SpriteAnimatorSystem`, and `Skeleton2D`/`Skeleton3D` drive animation; `TilemapChunk` merges tile colliders; `AssetServer` manages generational handles and debounced hot-reload.
 
-`CollisionSystem` avoids quadratic $O(N^2)$ pair scans through a three-stage pass:
+## 4. Ecosystem Interop (`Glacier.Polaris`, `Glacier.Tensor 2.0.0`, `Glacier.Gpu 2.0.0`)
 
-1. **Grid Population**: World-space bounds (`Position2D + AABB2D`) are hashed into `SpatialGrid2D` buckets (`cellSize` / `cellCount` / `maxEntities` configurable).
-2. **Stamped Deduplication**: Neighboring cells are queried with a per-entity stamp array to inspect each candidate pair at most once.
-3. **Narrowphase Check**: Candidate overlaps run through SIMD AABB checks (`AABB2D.Overlaps` / `CollisionKernels.CheckCollisionsAvx512` for batched target arrays).
-
-## 3. Windowing, Input & Rendering (`Glacier.Desktop` + `Glacier.Graphics`)
-
-`GameEngine` delegates OS window creation (`GlacierGameWindowFactory`), event polling, mouse/keyboard input translation, swapchain presentation (`SwapchainDescription`), and 48 kHz audio output (`AudioFactory`) to `Glacier.Desktop`, while 2D batch drawing is handled by `SpriteBatch` over `Glacier.Graphics`. Running with `WindowConfig.Headless = true` uses a headless window handle and allows deterministic stepping via `GameEngine.Step(dt)` without an interactive display.
-
-## 4. Ecosystem Interop
-
-- **`PolarisExtensions`**: Zero-copy-friendly column extraction/ingestion between `World` entities and `Glacier.Polaris.DataFrame` (`EntityId`, `X`, `Y`, `Vx`, `Vy`).
-- **`TensorExtensions` & `GpuGameBridge`**: Packs entity observations into `[N, 4]` `Tensor<float>` batches and scatters `[N, 2]` action deltas back into `Velocity2D` components for batched policy evaluation or `Glacier.Gpu` acceleration.
+- **`PolarisExtensions`**: Zero-boxing chunk-sequential extraction/ingestion between `World` entities and `Glacier.Polaris.DataFrame` (`EntityId`, `X`, `Y`, `Vx`, `Vy`).
+- **`TensorExtensions` & `GpuGameBridge`**: Packs entity observations into `[N, 4]` `Tensor<float>` (`Glacier.Tensor 2.0.0`) or `DeviceResidentTensor<float>` CUDA VRAM buffers and applies `[N, 2]` actions back into `Velocity2D`. `GpuGameBridge` dispatches `Auto`, `CpuSimd`, `Cuda`, `Hip`, and `Vulkan` kernels over `Glacier.Gpu 2.0.0` (CUDA PTX, ROCm/HIP COv5 HSACO Warp32/64, and Vulkan SPIR-V).

@@ -2,6 +2,11 @@
 
 All notable changes to `Glacier.Game` are documented in this file.
 
+## [2.0.1]
+
+- Updated upstream `Glacier.Gpu`, `Glacier.Graphics`, and `Glacier.Tensor` NuGet dependencies to `2.0.0`.
+- Refreshed `docs/architecture.md`, `docs/manual.md`, and `docs/tutorials/01_getting_started.md` for `v2.0` parallel ECS scheduling, BVH/CCD/XPBD physics, `GpuSpriteRenderer`, spatial audio, and `2.0.0` dependencies.
+
 ## [2.0.0]
 
 - **Parallel ECS Engine**: Expanded `ComponentMask` to 256 bits (`W0..W3`), added `SystemScheduler` multi-stage parallel DAG execution (`IScheduledSystem`, `SystemStage`), unmanaged zero-alloc `EntityCommandBuffer`, arity-5/6 queries, `.With<T>()` / `.Without<T>()` / `.ChangedSince<T>(uint)` column change-detection, single-placement `EntityBuilder`, `CachedQuery<T1, T2>`, `TransformHierarchySystem`, and post-dispose `World` / `SpatialGrid2D` guards.
