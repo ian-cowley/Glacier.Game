@@ -16,7 +16,7 @@
 
     <!-- NuGet Package Properties -->
     <PackageId>Glacier.Game</PackageId>
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <PackageReleaseNotes>v2.0.0: GPU-driven D3D12/Vulkan GpuSpriteRenderer, parallel ECS DAG scheduler with change detection and EntityCommandBuffer, DynamicBvh2D/3D + XPBD + CCD physics, Glacier.Gpu CUDA/HIP/Vulkan/D3D12 compute bridge, 3D PBR/lighting, lock-free spatial AudioMixer, animation, tilemaps, and AssetServer hot-reload.</PackageReleaseNotes>
     <Authors>Ian Cowley</Authors>
     <Company>Glacier High-Performance Ecosystem</Company>
