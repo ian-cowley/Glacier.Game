@@ -102,7 +102,10 @@ public sealed class SystemScheduler : IDisposable
             {
                 if (Interlocked.Decrement(ref Scheduler._pendingWorkers) == 0)
                 {
-                    Scheduler._waveDone.Set();
+                    lock (Scheduler._waveLock)
+                    {
+                        Monitor.PulseAll(Scheduler._waveLock);
+                    }
                 }
             }
         }
@@ -116,7 +119,7 @@ public sealed class SystemScheduler : IDisposable
 
     private readonly List<Entry> _entries = new();
     private readonly CompiledWave[][] _stageWaves = new CompiledWave[6][];
-    private readonly ManualResetEventSlim _waveDone = new(false);
+    private readonly object _waveLock = new();
     private int _pendingWorkers;
     private bool _dirty = true;
     private bool _disposed;
@@ -196,7 +199,6 @@ public sealed class SystemScheduler : IDisposable
             }
 
             int workerCount = systems.Length - 1;
-            _waveDone.Reset();
             Volatile.Write(ref _pendingWorkers, workerCount);
             var items = wave.WorkItems;
 
@@ -222,7 +224,24 @@ public sealed class SystemScheduler : IDisposable
 
             if (Volatile.Read(ref _pendingWorkers) > 0)
             {
-                _waveDone.Wait();
+                var spinner = new SpinWait();
+                while (Volatile.Read(ref _pendingWorkers) > 0)
+                {
+                    if (!spinner.NextSpinWillYield)
+                    {
+                        spinner.SpinOnce();
+                    }
+                    else
+                    {
+                        lock (_waveLock)
+                        {
+                            if (Volatile.Read(ref _pendingWorkers) > 0)
+                            {
+                                Monitor.Wait(_waveLock);
+                            }
+                        }
+                    }
+                }
             }
 
             if (inlineError != null)
@@ -400,6 +419,5 @@ public sealed class SystemScheduler : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _waveDone.Dispose();
     }
 }
