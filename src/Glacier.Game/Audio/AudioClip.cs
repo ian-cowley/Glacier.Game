@@ -35,8 +35,15 @@ public sealed class AudioClip
     /// </summary>
     public static AudioClip CreateSineWave(float frequencyHz, float durationSec, float volume = 0.5f, int sampleRate = 48000, int channels = 2)
     {
-        int totalFrames = (int)(sampleRate * durationSec);
-        int totalSamples = totalFrames * channels;
+        if (sampleRate <= 0) throw new ArgumentOutOfRangeException(nameof(sampleRate));
+        if (channels <= 0) throw new ArgumentOutOfRangeException(nameof(channels));
+        if (!float.IsFinite(durationSec) || durationSec < 0f) throw new ArgumentOutOfRangeException(nameof(durationSec));
+        if (!float.IsFinite(frequencyHz)) throw new ArgumentOutOfRangeException(nameof(frequencyHz));
+
+        double framesExact = sampleRate * (double)durationSec;
+        if (framesExact > int.MaxValue) throw new OverflowException("Audio clip duration exceeds maximum addressable frame count.");
+        int totalFrames = (int)framesExact;
+        int totalSamples = checked(totalFrames * channels);
         float[] buffer = new float[totalSamples];
 
         float step = 2.0f * MathF.PI * frequencyHz / sampleRate;
@@ -63,8 +70,14 @@ public sealed class AudioClip
     /// </summary>
     public static AudioClip CreateNoise(float durationSec, float volume = 0.5f, int sampleRate = 48000, int channels = 2)
     {
-        int totalFrames = (int)(sampleRate * durationSec);
-        int totalSamples = totalFrames * channels;
+        if (sampleRate <= 0) throw new ArgumentOutOfRangeException(nameof(sampleRate));
+        if (channels <= 0) throw new ArgumentOutOfRangeException(nameof(channels));
+        if (!float.IsFinite(durationSec) || durationSec < 0f) throw new ArgumentOutOfRangeException(nameof(durationSec));
+
+        double framesExact = sampleRate * (double)durationSec;
+        if (framesExact > int.MaxValue) throw new OverflowException("Audio clip duration exceeds maximum addressable frame count.");
+        int totalFrames = (int)framesExact;
+        int totalSamples = checked(totalFrames * channels);
         float[] buffer = new float[totalSamples];
         var rng = new Random(42);
 

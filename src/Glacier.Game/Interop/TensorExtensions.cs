@@ -19,7 +19,7 @@ public static unsafe class TensorExtensions
     public static Tensor<float> ToObservationTensor(this World world, ReadOnlySpan<Entity> entities)
     {
         var tensor = new Tensor<float>(entities.Length, 4);
-        FillObservationTensor(world, entities, new Span<float>(tensor.DataPointer, entities.Length * 4));
+        FillObservationTensor(world, entities, new Span<float>(tensor.DataPointer, checked(entities.Length * 4)));
         return tensor;
     }
 
@@ -30,8 +30,9 @@ public static unsafe class TensorExtensions
     {
         ArgumentNullException.ThrowIfNull(world);
         int count = entities.Length;
-        if (destination.Length < count * 4)
-            throw new ArgumentException($"Destination span length {destination.Length} is smaller than required {count * 4}.", nameof(destination));
+        int required = checked(count * 4);
+        if (destination.Length < required)
+            throw new ArgumentException($"Destination span length {destination.Length} is smaller than required {required}.", nameof(destination));
 
         for (int i = 0; i < count; i++)
         {
@@ -70,8 +71,9 @@ public static unsafe class TensorExtensions
     {
         ArgumentNullException.ThrowIfNull(world);
         var query = world.Query<Position2D, Velocity2D>();
-        if (destination.Length < query.TotalCount * 4)
-            throw new ArgumentException($"Destination span length {destination.Length} is smaller than required {query.TotalCount * 4}.", nameof(destination));
+        int required = checked(query.TotalCount * 4);
+        if (destination.Length < required)
+            throw new ArgumentException($"Destination span length {destination.Length} is smaller than required {required}.", nameof(destination));
 
         int written = 0;
         foreach (var chunk in query)
@@ -105,9 +107,9 @@ public static unsafe class TensorExtensions
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(actions);
         int count = entities.Length;
-        if (actions.Shape[0] < count || actions.Shape[1] < 2)
+        if (actions.Rank < 2 || actions.Shape[0] < count || actions.Shape[1] < 2)
         {
-            throw new ArgumentException($"Action tensor shape [{actions.Shape[0]}, {actions.Shape[1]}] is insufficient for {count} entities with 2 action channels.");
+            throw new ArgumentException($"Action tensor must have rank >= 2 and shape at least [{count}, 2].", nameof(actions));
         }
 
         float* ptr = actions.DataPointer;
@@ -138,8 +140,9 @@ public static unsafe class TensorExtensions
     {
         ArgumentNullException.ThrowIfNull(world);
         var query = world.Query<Position2D, Velocity2D>();
-        if (actionsFlat.Length < query.TotalCount * 2)
-            throw new ArgumentException($"Action span length {actionsFlat.Length} is smaller than {query.TotalCount * 2}.", nameof(actionsFlat));
+        int required = checked(query.TotalCount * 2);
+        if (actionsFlat.Length < required)
+            throw new ArgumentException($"Action span length {actionsFlat.Length} is smaller than {required}.", nameof(actionsFlat));
 
         int idx = 0;
         uint tick = world.Tick;
@@ -174,6 +177,12 @@ public static unsafe class TensorExtensions
         ArgumentNullException.ThrowIfNull(devVelocities);
         if (bridge.ActiveTarget != GpuComputeTarget.Cuda)
             throw new NotSupportedException("PackDeviceObservations currently requires active CUDA GpuGameBridge.");
+        if (particleCount < 0) throw new ArgumentOutOfRangeException(nameof(particleCount));
+        long requiredPairs = particleCount * 2L;
+        if (devPositions.ElementCount < requiredPairs)
+            throw new ArgumentException($"devPositions length {devPositions.ElementCount} is smaller than required {requiredPairs}.", nameof(devPositions));
+        if (devVelocities.ElementCount < requiredPairs)
+            throw new ArgumentException($"devVelocities length {devVelocities.ElementCount} is smaller than required {requiredPairs}.", nameof(devVelocities));
 
         DeviceResidentTensor<float> output;
         if (reuseOutput != null && reuseOutput.ElementCount >= particleCount * 4L)
@@ -182,7 +191,7 @@ public static unsafe class TensorExtensions
         }
         else
         {
-            var buf = GpuBuffer<float>.AllocateCuda(particleCount * 4);
+            var buf = GpuBuffer<float>.AllocateCuda(checked(particleCount * 4));
             var shape = Shape8.Create(particleCount, 4);
             var strides = Shape8.ComputeContiguousStrides(shape);
             output = new DeviceResidentTensor<float>(buf, shape, strides);
@@ -206,6 +215,12 @@ public static unsafe class TensorExtensions
         ArgumentNullException.ThrowIfNull(devVelocities);
         if (bridge.ActiveTarget != GpuComputeTarget.Cuda)
             throw new NotSupportedException("ApplyDeviceActions currently requires active CUDA GpuGameBridge.");
+        if (particleCount < 0) throw new ArgumentOutOfRangeException(nameof(particleCount));
+        long requiredPairs = particleCount * 2L;
+        if (actions.ElementCount < requiredPairs)
+            throw new ArgumentException($"actions length {actions.ElementCount} is smaller than required {requiredPairs}.", nameof(actions));
+        if (devVelocities.ElementCount < requiredPairs)
+            throw new ArgumentException($"devVelocities length {devVelocities.ElementCount} is smaller than required {requiredPairs}.", nameof(devVelocities));
 
         bridge.ApplyActionsCuda(actions.DevicePointer, devVelocities.DevicePointer, particleCount);
     }

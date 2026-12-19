@@ -102,7 +102,7 @@ foreach (var chunk in world.Query<Position2D, Velocity2D>())
 
     for (int i = 0; i < chunk.Entities.Length; i++)
     {
-        positions[i].X += velocities[i].Vx * 0.016f;
+        positions[i].X += velocities[i].X * 0.016f;
     }
 }
 ```

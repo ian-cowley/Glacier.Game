@@ -596,8 +596,12 @@ public sealed unsafe partial class GpuSpriteRenderer
         void** devVtbl = *(void***)_d3dDevice;
         var createRes = (delegate* unmanaged[Stdcall]<IntPtr, D3D12_HEAP_PROPERTIES*, int, D3D12_RESOURCE_DESC*, uint, IntPtr, Guid*, IntPtr*, int>)devVtbl[27];
 
-        if (_d3dTextures[slot] != IntPtr.Zero) { ReleaseCom(_d3dTextures[slot]); _d3dTextures[slot] = IntPtr.Zero; }
-        if (_d3dTexUploads[slot] != IntPtr.Zero) { ReleaseCom(_d3dTexUploads[slot]); _d3dTexUploads[slot] = IntPtr.Zero; }
+        if (_d3dTextures[slot] != IntPtr.Zero || _d3dTexUploads[slot] != IntPtr.Zero)
+        {
+            WaitAllD3D12Fences();
+            if (_d3dTextures[slot] != IntPtr.Zero) { ReleaseCom(_d3dTextures[slot]); _d3dTextures[slot] = IntPtr.Zero; }
+            if (_d3dTexUploads[slot] != IntPtr.Zero) { ReleaseCom(_d3dTexUploads[slot]); _d3dTexUploads[slot] = IntPtr.Zero; }
+        }
 
         var defaultHeap = new D3D12_HEAP_PROPERTIES { Type = 1 };
         var texDesc = new D3D12_RESOURCE_DESC
@@ -612,9 +616,9 @@ public sealed unsafe partial class GpuSpriteRenderer
             Layout = 0
         };
 
-        uint tightPitch = (uint)tex.Width * 4u;
-        uint rowPitch = (tightPitch + 255u) & ~255u;
-        ulong uploadBytes = (ulong)rowPitch * (ulong)tex.Height;
+        uint tightPitch = checked((uint)tex.Width * 4u);
+        uint rowPitch = checked((tightPitch + 255u) & ~255u);
+        ulong uploadBytes = checked((ulong)rowPitch * (ulong)tex.Height);
 
         var uploadHeap = new D3D12_HEAP_PROPERTIES { Type = 2 };
         var uploadDesc = new D3D12_RESOURCE_DESC
@@ -691,8 +695,8 @@ public sealed unsafe partial class GpuSpriteRenderer
             var tex = _cpuTextures[t];
             if (tex == null || _d3dTextures[t] == IntPtr.Zero || _d3dTexUploads[t] == IntPtr.Zero) continue;
 
-            uint tightPitch = (uint)tex.Width * 4u;
-            uint rowPitch = (tightPitch + 255u) & ~255u;
+            uint tightPitch = checked((uint)tex.Width * 4u);
+            uint rowPitch = checked((tightPitch + 255u) & ~255u);
             var dstLoc = new D3D12_TEXTURE_COPY_LOCATION { pResource = _d3dTextures[t], Type = 0, SubresourceIndex = 0 };
             var srcLoc = new D3D12_TEXTURE_COPY_LOCATION
             {
@@ -801,6 +805,16 @@ public sealed unsafe partial class GpuSpriteRenderer
         ThrowD3D12(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, ulong, int>)qVtbl[14])(_d3dQueue, _d3dFence, fenceVal), "SignalFence");
         _d3dSlotFenceValues[slot] = fenceVal;
         _d3dFrameSlot = (slot + 1) % D3D12FrameCount;
+    }
+
+    private void WaitAllD3D12Fences()
+    {
+        ulong maxTarget = 0;
+        for (int i = 0; i < _d3dSlotFenceValues.Length; i++)
+        {
+            if (_d3dSlotFenceValues[i] > maxTarget) maxTarget = _d3dSlotFenceValues[i];
+        }
+        if (maxTarget > 0) WaitD3D12Fence(maxTarget);
     }
 
     private void WaitD3D12Fence(ulong targetValue)

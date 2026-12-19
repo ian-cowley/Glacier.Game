@@ -113,20 +113,28 @@ public sealed unsafe class ArchetypeTable : IDisposable
     public ref T GetComponent<T>(int row) where T : unmanaged
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if ((uint)row >= (uint)Count)
+            throw new ArgumentOutOfRangeException(nameof(row));
         int typeId = ComponentType<T>.Id;
         int col = GetColumnIndex(typeId);
         EnsureColumnAllocated<T>(col);
-        return ref Unsafe.AsRef<T>(_columns[col] + ((nuint)(uint)row * (nuint)sizeof(T)));
+        if (_columnSizes[col] != sizeof(T))
+            throw new InvalidOperationException($"Component column size mismatch for {typeof(T).Name}: expected {_columnSizes[col]}, got {sizeof(T)}.");
+        return ref Unsafe.AsRef<T>(_columns[col] + checked((nuint)(uint)row * (nuint)sizeof(T)));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetComponent<T>(int row, in T value, uint worldTick = 1) where T : unmanaged
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if ((uint)row >= (uint)Count)
+            throw new ArgumentOutOfRangeException(nameof(row));
         int typeId = ComponentType<T>.Id;
         int col = GetColumnIndex(typeId);
         EnsureColumnAllocated<T>(col);
-        Unsafe.AsRef<T>(_columns[col] + ((nuint)(uint)row * (nuint)sizeof(T))) = value;
+        if (_columnSizes[col] != sizeof(T))
+            throw new InvalidOperationException($"Component column size mismatch for {typeof(T).Name}: expected {_columnSizes[col]}, got {sizeof(T)}.");
+        Unsafe.AsRef<T>(_columns[col] + checked((nuint)(uint)row * (nuint)sizeof(T))) = value;
         _columnChangeTicks[col] = worldTick;
     }
 
@@ -134,10 +142,17 @@ public sealed unsafe class ArchetypeTable : IDisposable
     public void SetRawComponent(int typeId, int row, ReadOnlySpan<byte> payload, uint worldTick = 1)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if ((uint)row >= (uint)Count)
+            throw new ArgumentOutOfRangeException(nameof(row));
+        if (payload.IsEmpty)
+            throw new ArgumentException("Component payload must be non-empty.", nameof(payload));
         int col = GetColumnIndex(typeId);
         EnsureColumnAllocatedWithSize(col, payload.Length);
-        byte* dst = _columns[col] + ((nuint)(uint)row * (nuint)(uint)payload.Length);
-        payload.CopyTo(new Span<byte>(dst, payload.Length));
+        int expectedSize = _columnSizes[col];
+        if (payload.Length != expectedSize)
+            throw new ArgumentException($"Payload length {payload.Length} does not match component column size {expectedSize}.", nameof(payload));
+        byte* dst = _columns[col] + checked((nuint)(uint)row * (nuint)(uint)expectedSize);
+        payload.CopyTo(new Span<byte>(dst, expectedSize));
         _columnChangeTicks[col] = worldTick;
     }
 
@@ -232,14 +247,18 @@ public sealed unsafe class ArchetypeTable : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(dstTable);
         ObjectDisposedException.ThrowIf(dstTable._disposed, dstTable);
+        if ((uint)srcRow >= (uint)Count)
+            throw new ArgumentOutOfRangeException(nameof(srcRow));
+        if ((uint)dstRow >= (uint)dstTable.Count)
+            throw new ArgumentOutOfRangeException(nameof(dstRow));
         int srcCol = GetColumnIndex(typeId);
         int dstCol = dstTable.GetColumnIndex(typeId);
         int size = _columnSizes[srcCol];
         if (size > 0 && _columns[srcCol] != null)
         {
             dstTable.EnsureColumnAllocatedWithSize(dstCol, size);
-            byte* src = _columns[srcCol] + ((nuint)(uint)srcRow * (nuint)(uint)size);
-            byte* dst = dstTable._columns[dstCol] + ((nuint)(uint)dstRow * (nuint)(uint)size);
+            byte* src = _columns[srcCol] + checked((nuint)(uint)srcRow * (nuint)(uint)size);
+            byte* dst = dstTable._columns[dstCol] + checked((nuint)(uint)dstRow * (nuint)(uint)size);
             Buffer.MemoryCopy(src, dst, size, size);
             dstTable._columnChangeTicks[dstCol] = worldTick;
         }
@@ -248,6 +267,8 @@ public sealed unsafe class ArchetypeTable : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void EnsureColumnAllocatedWithSize(int col, int size)
     {
+        if (size <= 0)
+            throw new ArgumentOutOfRangeException(nameof(size), "Component column size must be positive.");
         if (_columnSizes[col] == 0)
         {
             _columnSizes[col] = size;

@@ -1,6 +1,7 @@
 namespace Glacier.Game.Collision;
 
 using System;
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -130,28 +131,34 @@ public sealed unsafe class DynamicBvh2D : IDisposable
         if (_root == NullNode || entityIdsOut.IsEmpty) return 0;
 
         Span<int> stack = stackalloc int[256];
+        int[]? rented = null;
         int sp = 0;
         stack[sp++] = _root;
         int written = 0;
 
-        while (sp > 0 && written < entityIdsOut.Length)
+        try
         {
-            int nodeId = stack[--sp];
-            ref readonly Node n = ref _nodes[nodeId];
-            if (!n.Box.Overlaps(queryBox)) continue;
+            while (sp > 0 && written < entityIdsOut.Length)
+            {
+                int nodeId = stack[--sp];
+                ref readonly Node n = ref _nodes[nodeId];
+                if (!n.Box.Overlaps(queryBox)) continue;
 
-            if (n.IsLeaf)
-            {
-                entityIdsOut[written++] = n.EntityId;
-            }
-            else
-            {
-                if (sp + 2 <= stack.Length)
+                if (n.IsLeaf)
                 {
+                    entityIdsOut[written++] = n.EntityId;
+                }
+                else
+                {
+                    if (sp + 2 > stack.Length) stack = GrowStack(stack, sp, ref rented);
                     if (n.Child1 != NullNode) stack[sp++] = n.Child1;
                     if (n.Child2 != NullNode) stack[sp++] = n.Child2;
                 }
             }
+        }
+        finally
+        {
+            if (rented != null) ArrayPool<int>.Shared.Return(rented);
         }
         return written;
     }
@@ -161,28 +168,36 @@ public sealed unsafe class DynamicBvh2D : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_root == NullNode) return 0;
 
-        int[] stack = new int[256];
+        Span<int> stack = stackalloc int[256];
+        int[]? rented = null;
         int sp = 0;
         stack[sp++] = _root;
         int written = 0;
 
-        while (sp > 0)
+        try
         {
-            int nodeId = stack[--sp];
-            ref readonly Node n = ref _nodes[nodeId];
-            if (!n.Box.Overlaps(queryBox)) continue;
+            while (sp > 0)
+            {
+                int nodeId = stack[--sp];
+                ref readonly Node n = ref _nodes[nodeId];
+                if (!n.Box.Overlaps(queryBox)) continue;
 
-            if (n.IsLeaf)
-            {
-                if (written >= buffer.Length) Array.Resize(ref buffer, Math.Max(64, buffer.Length * 2));
-                buffer[written++] = n.EntityId;
+                if (n.IsLeaf)
+                {
+                    if (written >= buffer.Length) Array.Resize(ref buffer, Math.Max(64, buffer.Length * 2));
+                    buffer[written++] = n.EntityId;
+                }
+                else
+                {
+                    if (sp + 2 > stack.Length) stack = GrowStack(stack, sp, ref rented);
+                    if (n.Child1 != NullNode) stack[sp++] = n.Child1;
+                    if (n.Child2 != NullNode) stack[sp++] = n.Child2;
+                }
             }
-            else
-            {
-                if (sp + 2 > stack.Length) Array.Resize(ref stack, stack.Length * 2);
-                if (n.Child1 != NullNode) stack[sp++] = n.Child1;
-                if (n.Child2 != NullNode) stack[sp++] = n.Child2;
-            }
+        }
+        finally
+        {
+            if (rented != null) ArrayPool<int>.Shared.Return(rented);
         }
         return written;
     }
@@ -205,10 +220,11 @@ public sealed unsafe class DynamicBvh2D : IDisposable
         float lenSq = direction.LengthSquared();
         if (lenSq < 1e-12f) return false;
         Vector2 dir = direction / MathF.Sqrt(lenSq);
-        float invDx = MathF.Abs(dir.X) > 1e-8f ? 1f / dir.X : (dir.X >= 0f ? 1e30f : -1e30f);
-        float invDy = MathF.Abs(dir.Y) > 1e-8f ? 1f / dir.Y : (dir.Y >= 0f ? 1e30f : -1e30f);
+        float invDx = dir.X != 0f ? 1f / dir.X : float.PositiveInfinity;
+        float invDy = dir.Y != 0f ? 1f / dir.Y : float.PositiveInfinity;
 
         Span<int> stack = stackalloc int[256];
+        int[]? rented = null;
         int sp = 0;
         stack[sp++] = _root;
 
@@ -216,64 +232,69 @@ public sealed unsafe class DynamicBvh2D : IDisposable
         bool found = false;
         RaycastHit2D bestHit = default;
 
-        while (sp > 0)
+        try
         {
-            int nodeId = stack[--sp];
-            ref readonly Node n = ref _nodes[nodeId];
-            if (!IntersectRayBox(origin, invDx, invDy, bestDist, n.Box, out _, out _))
-                continue;
-
-            if (n.IsLeaf)
+            while (sp > 0)
             {
-                if ((n.Layer & layerMask) == 0) continue;
+                int nodeId = stack[--sp];
+                ref readonly Node n = ref _nodes[nodeId];
+                if (!IntersectRayBox(origin, invDx, invDy, bestDist, n.Box, out _, out _))
+                    continue;
 
-                if (world != null && world.TryGetEntityRecord(n.EntityId, out var tbl, out int row) && tbl != null)
+                if (n.IsLeaf)
                 {
-                    if (tbl.Archetype.Mask.Has(ComponentType<Position2D>.Id))
+                    if ((n.Layer & layerMask) == 0) continue;
+
+                    if (world != null && world.TryGetEntityRecord(n.EntityId, out var tbl, out int row) && tbl != null)
                     {
-                        var pos = tbl.GetComponent<Position2D>(row);
-                        if (tbl.Archetype.Mask.Has(ComponentType<CircleCollider2D>.Id))
+                        if (tbl.Archetype.Mask.Has(ComponentType<Position2D>.Id))
                         {
-                            float r = tbl.GetComponent<CircleCollider2D>(row).Radius;
-                            if (IntersectRayCircle(origin, dir, bestDist, new Vector2(pos.X, pos.Y), r, out float d, out Vector2 norm))
+                            var pos = tbl.GetComponent<Position2D>(row);
+                            if (tbl.Archetype.Mask.Has(ComponentType<CircleCollider2D>.Id))
                             {
-                                bestDist = d;
-                                bestHit = new RaycastHit2D(n.EntityId, d, origin + dir * d, norm);
-                                found = true;
+                                float r = tbl.GetComponent<CircleCollider2D>(row).Radius;
+                                if (IntersectRayCircle(origin, dir, bestDist, new Vector2(pos.X, pos.Y), r, out float d, out Vector2 norm))
+                                {
+                                    bestDist = d;
+                                    bestHit = new RaycastHit2D(n.EntityId, d, origin + dir * d, norm);
+                                    found = true;
+                                }
+                                continue;
                             }
-                            continue;
+                            if (tbl.Archetype.Mask.Has(ComponentType<AABB2D>.Id))
+                            {
+                                var box = tbl.GetComponent<AABB2D>(row).Translated(pos.X, pos.Y);
+                                if (IntersectRayBox(origin, invDx, invDy, bestDist, box, out float d, out Vector2 norm))
+                                {
+                                    bestDist = d;
+                                    bestHit = new RaycastHit2D(n.EntityId, d, origin + dir * d, norm);
+                                    found = true;
+                                }
+                                continue;
+                            }
                         }
-                        if (tbl.Archetype.Mask.Has(ComponentType<AABB2D>.Id))
+                    }
+                    else
+                    {
+                        if (IntersectRayBox(origin, invDx, invDy, bestDist, n.Box, out float d, out Vector2 norm))
                         {
-                            var box = tbl.GetComponent<AABB2D>(row).Translated(pos.X, pos.Y);
-                            if (IntersectRayBox(origin, invDx, invDy, bestDist, box, out float d, out Vector2 norm))
-                            {
-                                bestDist = d;
-                                bestHit = new RaycastHit2D(n.EntityId, d, origin + dir * d, norm);
-                                found = true;
-                            }
-                            continue;
+                            bestDist = d;
+                            bestHit = new RaycastHit2D(n.EntityId, d, origin + dir * d, norm);
+                            found = true;
                         }
                     }
                 }
                 else
                 {
-                    if (IntersectRayBox(origin, invDx, invDy, bestDist, n.Box, out float d, out Vector2 norm))
-                    {
-                        bestDist = d;
-                        bestHit = new RaycastHit2D(n.EntityId, d, origin + dir * d, norm);
-                        found = true;
-                    }
-                }
-            }
-            else
-            {
-                if (sp + 2 <= stack.Length)
-                {
+                    if (sp + 2 > stack.Length) stack = GrowStack(stack, sp, ref rented);
                     if (n.Child1 != NullNode) stack[sp++] = n.Child1;
                     if (n.Child2 != NullNode) stack[sp++] = n.Child2;
                 }
             }
+        }
+        finally
+        {
+            if (rented != null) ArrayPool<int>.Shared.Return(rented);
         }
 
         hit = bestHit;
@@ -303,53 +324,75 @@ public sealed unsafe class DynamicBvh2D : IDisposable
 
         float deltaLen = delta.Length();
         Vector2 dir = deltaLen > 1e-8f ? delta / deltaLen : new Vector2(1f, 0f);
-        float invDx = MathF.Abs(dir.X) > 1e-8f ? 1f / dir.X : (dir.X >= 0f ? 1e30f : -1e30f);
-        float invDy = MathF.Abs(dir.Y) > 1e-8f ? 1f / dir.Y : (dir.Y >= 0f ? 1e30f : -1e30f);
+        float invDx = dir.X != 0f ? 1f / dir.X : float.PositiveInfinity;
+        float invDy = dir.Y != 0f ? 1f / dir.Y : float.PositiveInfinity;
 
         Span<int> stack = stackalloc int[256];
+        int[]? rented = null;
         int sp = 0;
         stack[sp++] = _root;
         int count = 0;
 
-        while (sp > 0 && count < hitsOut.Length)
+        try
         {
-            int nodeId = stack[--sp];
-            ref readonly Node n = ref _nodes[nodeId];
-            if (!n.Box.Overlaps(sweepBox)) continue;
-
-            if (n.IsLeaf)
+            while (sp > 0 && count < hitsOut.Length)
             {
-                if ((n.Layer & layerMask) == 0) continue;
+                int nodeId = stack[--sp];
+                ref readonly Node n = ref _nodes[nodeId];
+                if (!n.Box.Overlaps(sweepBox)) continue;
 
-                if (world != null && world.TryGetEntityRecord(n.EntityId, out var tbl, out int row) && tbl != null &&
-                    tbl.Archetype.Mask.Has(ComponentType<Position2D>.Id))
+                if (n.IsLeaf)
                 {
-                    var pos = tbl.GetComponent<Position2D>(row);
-                    if (tbl.Archetype.Mask.Has(ComponentType<CircleCollider2D>.Id))
-                    {
-                        float rB = tbl.GetComponent<CircleCollider2D>(row).Radius;
-                        if (deltaLen <= 1e-8f)
-                        {
-                            Vector2 dVec = new Vector2(pos.X, pos.Y) - origin;
-                            float sumR = radius + rB;
-                            if (dVec.LengthSquared() <= sumR * sumR)
-                            {
-                                Vector2 norm = dVec.LengthSquared() > 1e-10f ? Vector2.Normalize(dVec) : new Vector2(1f, 0f);
-                                hitsOut[count++] = new ShapeCastHit2D(n.EntityId, 0f, origin + norm * radius, norm);
-                            }
-                        }
-                        else if (IntersectRayCircle(origin, dir, deltaLen, new Vector2(pos.X, pos.Y), radius + rB, out float dist, out Vector2 norm))
-                        {
-                            float frac = Math.Clamp(dist / deltaLen, 0f, 1f);
-                            hitsOut[count++] = new ShapeCastHit2D(n.EntityId, frac, origin + delta * frac - norm * radius, norm);
-                        }
-                        continue;
-                    }
+                    if ((n.Layer & layerMask) == 0) continue;
 
-                    if (tbl.Archetype.Mask.Has(ComponentType<AABB2D>.Id))
+                    if (world != null && world.TryGetEntityRecord(n.EntityId, out var tbl, out int row) && tbl != null &&
+                        tbl.Archetype.Mask.Has(ComponentType<Position2D>.Id))
                     {
-                        var box = tbl.GetComponent<AABB2D>(row).Translated(pos.X, pos.Y);
-                        var expanded = new AABB2D(box.MinX - radius, box.MinY - radius, box.MaxX + radius, box.MaxY + radius);
+                        var pos = tbl.GetComponent<Position2D>(row);
+                        if (tbl.Archetype.Mask.Has(ComponentType<CircleCollider2D>.Id))
+                        {
+                            float rB = tbl.GetComponent<CircleCollider2D>(row).Radius;
+                            if (deltaLen <= 1e-8f)
+                            {
+                                Vector2 dVec = new Vector2(pos.X, pos.Y) - origin;
+                                float sumR = radius + rB;
+                                if (dVec.LengthSquared() <= sumR * sumR)
+                                {
+                                    Vector2 norm = dVec.LengthSquared() > 1e-10f ? Vector2.Normalize(dVec) : new Vector2(1f, 0f);
+                                    hitsOut[count++] = new ShapeCastHit2D(n.EntityId, 0f, origin + norm * radius, norm);
+                                }
+                            }
+                            else if (IntersectRayCircle(origin, dir, deltaLen, new Vector2(pos.X, pos.Y), radius + rB, out float dist, out Vector2 norm))
+                            {
+                                float frac = Math.Clamp(dist / deltaLen, 0f, 1f);
+                                hitsOut[count++] = new ShapeCastHit2D(n.EntityId, frac, origin + delta * frac - norm * radius, norm);
+                            }
+                            continue;
+                        }
+
+                        if (tbl.Archetype.Mask.Has(ComponentType<AABB2D>.Id))
+                        {
+                            var box = tbl.GetComponent<AABB2D>(row).Translated(pos.X, pos.Y);
+                            var expanded = new AABB2D(box.MinX - radius, box.MinY - radius, box.MaxX + radius, box.MaxY + radius);
+                            if (deltaLen <= 1e-8f)
+                            {
+                                if (expanded.MinX <= origin.X && expanded.MaxX >= origin.X &&
+                                    expanded.MinY <= origin.Y && expanded.MaxY >= origin.Y)
+                                {
+                                    hitsOut[count++] = new ShapeCastHit2D(n.EntityId, 0f, origin, new Vector2(0f, -1f));
+                                }
+                            }
+                            else if (IntersectRayBox(origin, invDx, invDy, deltaLen, expanded, out float dist, out Vector2 norm))
+                            {
+                                float frac = Math.Clamp(dist / deltaLen, 0f, 1f);
+                                hitsOut[count++] = new ShapeCastHit2D(n.EntityId, frac, origin + delta * frac - norm * radius, norm);
+                            }
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        var expanded = new AABB2D(n.Box.MinX - radius, n.Box.MinY - radius, n.Box.MaxX + radius, n.Box.MaxY + radius);
                         if (deltaLen <= 1e-8f)
                         {
                             if (expanded.MinX <= origin.X && expanded.MaxX >= origin.X &&
@@ -363,35 +406,19 @@ public sealed unsafe class DynamicBvh2D : IDisposable
                             float frac = Math.Clamp(dist / deltaLen, 0f, 1f);
                             hitsOut[count++] = new ShapeCastHit2D(n.EntityId, frac, origin + delta * frac - norm * radius, norm);
                         }
-                        continue;
                     }
                 }
                 else
                 {
-                    var expanded = new AABB2D(n.Box.MinX - radius, n.Box.MinY - radius, n.Box.MaxX + radius, n.Box.MaxY + radius);
-                    if (deltaLen <= 1e-8f)
-                    {
-                        if (expanded.MinX <= origin.X && expanded.MaxX >= origin.X &&
-                            expanded.MinY <= origin.Y && expanded.MaxY >= origin.Y)
-                        {
-                            hitsOut[count++] = new ShapeCastHit2D(n.EntityId, 0f, origin, new Vector2(0f, -1f));
-                        }
-                    }
-                    else if (IntersectRayBox(origin, invDx, invDy, deltaLen, expanded, out float dist, out Vector2 norm))
-                    {
-                        float frac = Math.Clamp(dist / deltaLen, 0f, 1f);
-                        hitsOut[count++] = new ShapeCastHit2D(n.EntityId, frac, origin + delta * frac - norm * radius, norm);
-                    }
-                }
-            }
-            else
-            {
-                if (sp + 2 <= stack.Length)
-                {
+                    if (sp + 2 > stack.Length) stack = GrowStack(stack, sp, ref rented);
                     if (n.Child1 != NullNode) stack[sp++] = n.Child1;
                     if (n.Child2 != NullNode) stack[sp++] = n.Child2;
                 }
             }
+        }
+        finally
+        {
+            if (rented != null) ArrayPool<int>.Shared.Return(rented);
         }
 
         return count;
@@ -528,6 +555,16 @@ public sealed unsafe class DynamicBvh2D : IDisposable
         _nodes[leaf].ParentOrNext = newParent;
 
         RefitUpwards(newParent);
+    }
+
+    private static int[] GrowStack(ReadOnlySpan<int> current, int sp, ref int[]? rented)
+    {
+        int newCap = Math.Max(current.Length * 2, sp + 2);
+        int[] next = ArrayPool<int>.Shared.Rent(newCap);
+        current[..sp].CopyTo(next);
+        if (rented != null) ArrayPool<int>.Shared.Return(rented);
+        rented = next;
+        return next;
     }
 
     private float ComputeChildCost(int child, in AABB2D leafBox, float inheritanceCost)

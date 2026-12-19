@@ -22,6 +22,9 @@ public static unsafe class CollisionKernels
         Span<ushort> collisionBitmask)
     {
         int count = minX1.Length;
+        if (maxX1.Length < count) throw new ArgumentException("maxX1 must be at least as long as minX1.", nameof(maxX1));
+        if (minY1.Length < count) throw new ArgumentException("minY1 must be at least as long as minX1.", nameof(minY1));
+        if (maxY1.Length < count) throw new ArgumentException("maxY1 must be at least as long as minX1.", nameof(maxY1));
         int wordCount = (count + 15) / 16;
         if (collisionBitmask.Length < wordCount)
             throw new ArgumentException($"Collision bitmask span must have length at least {wordCount}", nameof(collisionBitmask));
@@ -204,6 +207,24 @@ public static unsafe class CollisionKernels
                     pOut[outIdx++] = (ushort)word;
                 }
             }
+            else if (AdvSimd.IsSupported && count >= 16)
+            {
+                var vRef = Vector128.Create(target.MaxX, target.MaxY, target.MinX, target.MinY);
+                var vSignFlip = Vector128.Create(-1f, -1f, 1f, 1f);
+                var vRefSigned = Vector128.Multiply(vRef, vSignFlip);
+
+                for (; i <= count - 16; i += 16)
+                {
+                    uint word = 0;
+                    for (int g = 0; g < 16; g++)
+                    {
+                        var vBox = Vector128.Multiply(Vector128.Load(pF + ((i + g) * 4)), vSignFlip);
+                        uint laneBits = (uint)Vector128.GreaterThanOrEqual(vBox, vRefSigned).ExtractMostSignificantBits();
+                        if ((laneBits & 0x0Fu) == 0x0Fu) word |= 1u << g;
+                    }
+                    pOut[outIdx++] = (ushort)word;
+                }
+            }
 
             ushort tailWord = 0;
             int bit = 0;
@@ -238,7 +259,12 @@ public static unsafe class CollisionKernels
         Span<ushort> collisionBitmask)
     {
         int count = minX1.Length;
+        if (maxX1.Length < count) throw new ArgumentException("maxX1 must be at least as long as minX1.", nameof(maxX1));
+        if (minY1.Length < count) throw new ArgumentException("minY1 must be at least as long as minX1.", nameof(minY1));
+        if (maxY1.Length < count) throw new ArgumentException("maxY1 must be at least as long as minX1.", nameof(maxY1));
         int wordCount = (count + 15) / 16;
+        if (collisionBitmask.Length < wordCount)
+            throw new ArgumentException($"Collision bitmask span must have length at least {wordCount}", nameof(collisionBitmask));
         collisionBitmask[..wordCount].Clear();
 
         ushort word = 0;
@@ -277,7 +303,11 @@ public static unsafe class CollisionKernels
         Span<ushort> collisionBitmask)
     {
         int count = posX.Length;
+        if (posY.Length < count) throw new ArgumentException("posY must be at least as long as posX.", nameof(posY));
+        if (radii.Length < count) throw new ArgumentException("radii must be at least as long as posX.", nameof(radii));
         int wordCount = (count + 15) / 16;
+        if (collisionBitmask.Length < wordCount)
+            throw new ArgumentException($"Collision bitmask span must have length at least {wordCount}", nameof(collisionBitmask));
         collisionBitmask[..wordCount].Clear();
 
         fixed (float* pX = posX, pY = posY, pR = radii)
@@ -390,7 +420,13 @@ public static unsafe class CollisionKernels
         Span<ushort> hitBitmask)
     {
         int count = minX.Length;
+        if (maxX.Length < count) throw new ArgumentException("maxX must be at least as long as minX.", nameof(maxX));
+        if (minY.Length < count) throw new ArgumentException("minY must be at least as long as minX.", nameof(minY));
+        if (maxY.Length < count) throw new ArgumentException("maxY must be at least as long as minX.", nameof(maxY));
+        if (tHitOut.Length < count) throw new ArgumentException("tHitOut must be at least as long as minX.", nameof(tHitOut));
         int wordCount = (count + 15) / 16;
+        if (hitBitmask.Length < wordCount)
+            throw new ArgumentException($"Hit bitmask span must have length at least {wordCount}", nameof(hitBitmask));
         hitBitmask[..wordCount].Clear();
         if (count == 0) return;
 
@@ -428,6 +464,71 @@ public static unsafe class CollisionKernels
                             Vector512.GreaterThanOrEqual(tmax, vZero),
                             Vector512.LessThanOrEqual(tEntry, vMaxD)));
                     pOut[maskIdx++] = (ushort)hit.ExtractMostSignificantBits();
+                }
+            }
+            else if (Avx2.IsSupported && count >= 16)
+            {
+                var vOx = Vector256.Create(originX);
+                var vOy = Vector256.Create(originY);
+                var vInvDx = Vector256.Create(invDirX);
+                var vInvDy = Vector256.Create(invDirY);
+                var vZero = Vector256<float>.Zero;
+                var vMaxD = Vector256.Create(maxDistance);
+
+                for (; i <= count - 16; i += 16)
+                {
+                    var tx1_0 = Vector256.Multiply(Vector256.Subtract(Vector256.Load(pMinX + i), vOx), vInvDx);
+                    var tx2_0 = Vector256.Multiply(Vector256.Subtract(Vector256.Load(pMaxX + i), vOx), vInvDx);
+                    var ty1_0 = Vector256.Multiply(Vector256.Subtract(Vector256.Load(pMinY + i), vOy), vInvDy);
+                    var ty2_0 = Vector256.Multiply(Vector256.Subtract(Vector256.Load(pMaxY + i), vOy), vInvDy);
+                    var tmin0 = Vector256.Max(Vector256.Min(tx1_0, tx2_0), Vector256.Min(ty1_0, ty2_0));
+                    var tmax0 = Vector256.Min(Vector256.Max(tx1_0, tx2_0), Vector256.Max(ty1_0, ty2_0));
+                    var tEntry0 = Vector256.Max(tmin0, vZero);
+                    Vector256.Store(tEntry0, pT + i);
+                    var hit0 = Vector256.BitwiseAnd(Vector256.LessThanOrEqual(tmin0, tmax0), Vector256.BitwiseAnd(Vector256.GreaterThanOrEqual(tmax0, vZero), Vector256.LessThanOrEqual(tEntry0, vMaxD)));
+                    uint m0 = (uint)Vector256.ExtractMostSignificantBits(hit0);
+
+                    var tx1_1 = Vector256.Multiply(Vector256.Subtract(Vector256.Load(pMinX + i + 8), vOx), vInvDx);
+                    var tx2_1 = Vector256.Multiply(Vector256.Subtract(Vector256.Load(pMaxX + i + 8), vOx), vInvDx);
+                    var ty1_1 = Vector256.Multiply(Vector256.Subtract(Vector256.Load(pMinY + i + 8), vOy), vInvDy);
+                    var ty2_1 = Vector256.Multiply(Vector256.Subtract(Vector256.Load(pMaxY + i + 8), vOy), vInvDy);
+                    var tmin1 = Vector256.Max(Vector256.Min(tx1_1, tx2_1), Vector256.Min(ty1_1, ty2_1));
+                    var tmax1 = Vector256.Min(Vector256.Max(tx1_1, tx2_1), Vector256.Max(ty1_1, ty2_1));
+                    var tEntry1 = Vector256.Max(tmin1, vZero);
+                    Vector256.Store(tEntry1, pT + i + 8);
+                    var hit1 = Vector256.BitwiseAnd(Vector256.LessThanOrEqual(tmin1, tmax1), Vector256.BitwiseAnd(Vector256.GreaterThanOrEqual(tmax1, vZero), Vector256.LessThanOrEqual(tEntry1, vMaxD)));
+                    uint m1 = (uint)Vector256.ExtractMostSignificantBits(hit1);
+
+                    pOut[maskIdx++] = (ushort)(m0 | (m1 << 8));
+                }
+            }
+            else if (AdvSimd.IsSupported && count >= 16)
+            {
+                var vOx = Vector128.Create(originX);
+                var vOy = Vector128.Create(originY);
+                var vInvDx = Vector128.Create(invDirX);
+                var vInvDy = Vector128.Create(invDirY);
+                var vZero = Vector128<float>.Zero;
+                var vMaxD = Vector128.Create(maxDistance);
+
+                for (; i <= count - 16; i += 16)
+                {
+                    uint combined = 0;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        int off = i + c * 4;
+                        var tx1 = Vector128.Multiply(Vector128.Subtract(Vector128.Load(pMinX + off), vOx), vInvDx);
+                        var tx2 = Vector128.Multiply(Vector128.Subtract(Vector128.Load(pMaxX + off), vOx), vInvDx);
+                        var ty1 = Vector128.Multiply(Vector128.Subtract(Vector128.Load(pMinY + off), vOy), vInvDy);
+                        var ty2 = Vector128.Multiply(Vector128.Subtract(Vector128.Load(pMaxY + off), vOy), vInvDy);
+                        var tmin = Vector128.Max(Vector128.Min(tx1, tx2), Vector128.Min(ty1, ty2));
+                        var tmax = Vector128.Min(Vector128.Max(tx1, tx2), Vector128.Max(ty1, ty2));
+                        var tEntry = Vector128.Max(tmin, vZero);
+                        Vector128.Store(tEntry, pT + off);
+                        var hit = Vector128.BitwiseAnd(Vector128.LessThanOrEqual(tmin, tmax), Vector128.BitwiseAnd(Vector128.GreaterThanOrEqual(tmax, vZero), Vector128.LessThanOrEqual(tEntry, vMaxD)));
+                        combined |= (uint)Vector128.ExtractMostSignificantBits(hit) << (c * 4);
+                    }
+                    pOut[maskIdx++] = (ushort)combined;
                 }
             }
 

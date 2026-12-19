@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 
 /// <summary>
 /// Represents a lightweight, generational entity identifier in Glacier.Game ECS.
-/// Pack = 4 ensures 8-byte cache alignment and compact memory footprint.
+/// Pack = 4 keeps 8-byte cache alignment and compact memory footprint.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public readonly struct Entity : IEquatable<Entity>, IComparable<Entity>
