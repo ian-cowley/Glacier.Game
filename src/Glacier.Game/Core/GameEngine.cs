@@ -288,7 +288,9 @@ public sealed class GameEngine : IDisposable
         _stopwatch.Restart();
         _lastTime = 0.0;
         _accumulator = 0.0;
-        double fixedDt = 1.0 / Config.FixedTimeStepHz;
+        double fixedDt = Config.FixedTimeStepHz > 0 && double.IsFinite(Config.FixedTimeStepHz)
+            ? 1.0 / Config.FixedTimeStepHz
+            : 1.0 / 240.0;
 
         while (IsRunning && (Config.Headless || win.IsVisible))
         {
@@ -434,6 +436,12 @@ public sealed class GameEngine : IDisposable
             if (_ownsSwapchain)
             {
                 _swapchain?.Dispose();
+            }
+            if (_window != null)
+            {
+                _window.InputReceived -= OnInputReceived;
+                _window.Resized -= OnWindowResized;
+                _window.Closing -= OnWindowClosing;
             }
             if (_ownsWindow)
             {

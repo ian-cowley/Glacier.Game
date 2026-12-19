@@ -239,7 +239,7 @@ public sealed unsafe class GpuGameBridge : IDisposable
     private void SimulateParticlesCuda(Span<Position2D> positions, Span<Velocity2D> velocities, float dt, float damping, float gravityY)
     {
         int count = positions.Length;
-        int floatCount = count * 2;
+        int floatCount = checked(count * 2);
         using var devPos = GpuBuffer<float>.AllocateCuda(floatCount);
         using var devVel = GpuBuffer<float>.AllocateCuda(floatCount);
 
@@ -316,7 +316,7 @@ public sealed unsafe class GpuGameBridge : IDisposable
     private void SimulateParticlesHip(Span<Position2D> positions, Span<Velocity2D> velocities, float dt, float damping, float gravityY)
     {
         int count = positions.Length;
-        int floatCount = count * 2;
+        int floatCount = checked(count * 2);
         using var umPos = _hipEngine!.AllocateZeroCopy<float>(floatCount);
         using var umVel = _hipEngine!.AllocateZeroCopy<float>(floatCount);
 
@@ -385,6 +385,11 @@ public sealed unsafe class GpuGameBridge : IDisposable
         ArgumentNullException.ThrowIfNull(devPositions);
         ArgumentNullException.ThrowIfNull(devVelocities);
         if (particleCount <= 0) return;
+        long requiredFloats = particleCount * 2L;
+        if (devPositions.ElementCount < requiredFloats)
+            throw new ArgumentException($"devPositions length {devPositions.ElementCount} is smaller than required {requiredFloats}.", nameof(devPositions));
+        if (devVelocities.ElementCount < requiredFloats)
+            throw new ArgumentException($"devVelocities length {devVelocities.ElementCount} is smaller than required {requiredFloats}.", nameof(devVelocities));
 
         if (_activeTarget == GpuComputeTarget.Cuda && devPositions.DeviceType == GpuDeviceType.NvidiaDiscrete)
         {

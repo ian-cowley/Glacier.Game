@@ -114,6 +114,12 @@ public static class PolarisExtensions
 
         int rowCount = xCol.Length;
         if (rowCount == 0) return 0;
+        if (yCol.Length < rowCount)
+            throw new ArgumentException($"Column 'Y' length {yCol.Length} is smaller than 'X' length {rowCount}.", nameof(df));
+        if (vxCol != null && vxCol.Length < rowCount)
+            throw new ArgumentException($"Column 'Vx' length {vxCol.Length} is smaller than 'X' length {rowCount}.", nameof(df));
+        if (vyCol != null && vyCol.Length < rowCount)
+            throw new ArgumentException($"Column 'Vy' length {vyCol.Length} is smaller than 'X' length {rowCount}.", nameof(df));
 
         float[]? rentedX = null, rentedY = null, rentedVx = null, rentedVy = null;
         ReadOnlySpan<float> xSpan = GetFloatSpan(xCol, ref rentedX);

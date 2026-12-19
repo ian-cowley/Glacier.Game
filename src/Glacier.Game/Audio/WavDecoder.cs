@@ -185,20 +185,25 @@ public static class WavDecoder
     public static byte[] EncodeFloat32(AudioClip clip)
     {
         ArgumentNullException.ThrowIfNull(clip);
-        int dataBytes = clip.SampleCount * 4;
-        byte[] wav = new byte[44 + dataBytes];
+        if (clip.SampleRate <= 0) throw new ArgumentOutOfRangeException(nameof(clip), "SampleRate must be positive.");
+        if (clip.Channels is <= 0 or > ushort.MaxValue) throw new ArgumentOutOfRangeException(nameof(clip), "Channels must be in [1, 65535].");
+        int dataBytes = checked(clip.SampleCount * 4);
+        int totalBytes = checked(44 + dataBytes);
+        uint riffSize = checked((uint)(36 + dataBytes));
+        int byteRate = checked(clip.SampleRate * clip.Channels * 4);
+        ushort blockAlign = checked((ushort)(clip.Channels * 4));
+        byte[] wav = new byte[totalBytes];
 
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(0), RiffSignature);
-        BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(4), (uint)(36 + dataBytes));
+        BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(4), riffSize);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(8), WaveSignature);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(12), FmtSignature);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(16), 16); // fmt chunk size
         BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(20), FormatIeeeFloat);
         BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(22), (ushort)clip.Channels);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(24), (uint)clip.SampleRate);
-        int byteRate = clip.SampleRate * clip.Channels * 4;
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(28), (uint)byteRate);
-        BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(32), (ushort)(clip.Channels * 4));
+        BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(32), blockAlign);
         BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(34), 32);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(36), DataSignature);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(40), (uint)dataBytes);
@@ -223,19 +228,25 @@ public static class WavDecoder
     public static byte[] EncodePcm16(AudioClip clip)
     {
         ArgumentNullException.ThrowIfNull(clip);
-        int dataBytes = clip.SampleCount * 2;
-        byte[] wav = new byte[44 + dataBytes];
+        if (clip.SampleRate <= 0) throw new ArgumentOutOfRangeException(nameof(clip), "SampleRate must be positive.");
+        if (clip.Channels is <= 0 or > ushort.MaxValue) throw new ArgumentOutOfRangeException(nameof(clip), "Channels must be in [1, 65535].");
+        int dataBytes = checked(clip.SampleCount * 2);
+        int totalBytes = checked(44 + dataBytes);
+        uint riffSize = checked((uint)(36 + dataBytes));
+        int byteRate = checked(clip.SampleRate * clip.Channels * 2);
+        ushort blockAlign = checked((ushort)(clip.Channels * 2));
+        byte[] wav = new byte[totalBytes];
 
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(0), RiffSignature);
-        BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(4), (uint)(36 + dataBytes));
+        BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(4), riffSize);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(8), WaveSignature);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(12), FmtSignature);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(16), 16);
         BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(20), FormatPcm);
         BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(22), (ushort)clip.Channels);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(24), (uint)clip.SampleRate);
-        BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(28), (uint)(clip.SampleRate * clip.Channels * 2));
-        BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(32), (ushort)(clip.Channels * 2));
+        BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(28), (uint)byteRate);
+        BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(32), blockAlign);
         BinaryPrimitives.WriteUInt16LittleEndian(wav.AsSpan(34), 16);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(36), DataSignature);
         BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(40), (uint)dataBytes);
@@ -243,7 +254,8 @@ public static class WavDecoder
         var samples = clip.Samples;
         for (int i = 0; i < samples.Length; i++)
         {
-            float clamped = Math.Clamp(samples[i], -1f, 1f);
+            float raw = samples[i];
+            float clamped = float.IsFinite(raw) ? Math.Clamp(raw, -1f, 1f) : 0f;
             short s16 = (short)Math.Clamp((int)MathF.Round(clamped * 32767f), -32768, 32767);
             BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(44 + i * 2), s16);
         }

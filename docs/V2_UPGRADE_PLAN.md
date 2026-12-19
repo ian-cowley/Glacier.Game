@@ -3,7 +3,7 @@
 **Target Repository:** `Glacier.Game` (`v1.2.4` -> `v2.0.0`)  
 **Target Runtime:** `.NET 10+` (`net10.0`, `IsAotCompatible=true`, `TreatWarningsAsErrors=true`, `AllowUnsafeBlocks=true`)  
 **Hardware Targets:** AMD Ryzen AI 9 HX 370 (Zen 5 AVX-512), NVIDIA RTX 4060 (CUDA/Vulkan/D3D12), AMD Radeon 890M (RDNA 3.5 ROCm/HIP/Vulkan/D3D12)  
-**Status:** Phase 1 Research & Architecture Blueprint (No `src/` mutations performed)
+**Status:** Phase 1 Research & Architecture Blueprint (No `src/` mutations made)
 
 ---
 
@@ -14,9 +14,9 @@
 Beyond those microkernels, five structural gaps block `Glacier.Game` from 2026 production-grade 2D/3D game and RL simulation workloads:
 
 1. **CPU-only untextured rendering with host-staging blits:** `GlacierGraphicsGameRenderer.DrawBatch` (`Rendering/GlacierGraphicsGameRenderer.cs` L62-90) silently discards `textureId` and `Vertex2D.TexCoord`, rasterizes triangles single-threaded on the CPU, and `Present()` (`L205-218`) copies the entire `LinearFramebuffer` onto `Swapchain.CurrentBackBuffer` byte-by-byte.
-2. **Kinematics without dynamics or spatial queries:** `RigidBody2D`, `Acceleration2D`, and `CircleCollider2D` (`Physics/Components.cs` L39-129) are defined as components with zero systems reading them. `CollisionSystem` (`Collision/CollisionSystem.cs` L12-161) only increments `_collisionCount`—it emits no contact manifolds, resolves no impulses or XPBD constraints, performs no Continuous Collision Detection (CCD), and has no BVH or ray/shapecast API.
+2. **Kinematics without dynamics or spatial queries:** `RigidBody2D`, `Acceleration2D`, and `CircleCollider2D` (`Physics/Components.cs` L39-129) are defined as components with zero systems reading them. `CollisionSystem` (`Collision/CollisionSystem.cs` L12-161) only increments `_collisionCount`—it emits no contact manifolds, resolves no impulses or XPBD constraints, runs no Continuous Collision Detection (CCD), and has no BVH or ray/shapecast API.
 3. **Single-threaded ECS without change detection or deferred commands:** `World.RunSystems` (`Ecs/World.cs` L377-383) and `GameEngine.Step` (`Core/GameEngine.cs` L257-262) execute systems sequentially across two separate lists. Queries cap at 4 components, scan `_tableList` on every call, lack `Without<T>` or tick-based change detection, and lack an `EntityCommandBuffer` for safe structural mutation during iteration.
-4. **No actual GPU compute path in `GpuGameBridge` or `TensorExtensions`:** `GpuGameBridge.IsGpuAccelerated` is hardcoded `false` (`Interop/GpuGameBridge.cs` L17), despite `Glacier.Game.csproj` referencing `Glacier.Gpu`. `TensorExtensions` (`Interop/TensorExtensions.cs` L21-90) performs per-entity scalar scatter/gather into newly allocated host `Tensor<float>` objects, and `PolarisExtensions.ImportFromDataFrame` (`Interop/PolarisExtensions.cs` L67-70) boxes every cell via `Convert.ToSingle(col.Get(i))`.
+4. **No actual GPU compute path in `GpuGameBridge` or `TensorExtensions`:** `GpuGameBridge.IsGpuAccelerated` is hardcoded `false` (`Interop/GpuGameBridge.cs` L17), despite `Glacier.Game.csproj` referencing `Glacier.Gpu`. `TensorExtensions` (`Interop/TensorExtensions.cs` L21-90) runs per-entity scalar scatter/gather into newly allocated host `Tensor<float>` objects, and `PolarisExtensions.ImportFromDataFrame` (`Interop/PolarisExtensions.cs` L67-70) boxes every cell via `Convert.ToSingle(col.Get(i))`.
 5. **Direct-play audio and missing engine ergonomics:** `AudioManager.PlayClip` (`Audio/AudioManager.cs` L58-86) pushes scaled clips straight to `IAudioDevice.Play` without a polyphonic mixer, 2D/3D spatial panning, attenuation, or DSP effects; `AudioSystem` (`Audio/AudioSystem.cs` L19) keys loop cooldowns by raw `entityId` instead of generational `Entity`. There is no 3D transform/mesh/PBR pipeline, sprite/skeletal animation, tilemap chunking, or asset hot-reload server.
 
 This blueprint defines a staged **P0 / P1 / P2** upgrade to close those gaps while preserving `.NET 10` Native AOT compatibility, zero-allocation hot paths, and honest hardware capability reporting.
@@ -55,7 +55,7 @@ This blueprint defines a staged **P0 / P1 / P2** upgrade to close those gaps whi
 - `ArchetypeTable.cs` (L12-268):
   - Backed by 64-byte aligned `NativeMemory.AlignedAlloc` (`L44`, `L164`, `L186`) and `NativeMemory.AlignedRealloc` (`L221`, `L231`), preserving AVX-512 alignment across growth.
   - Lazy column allocation (`EnsureColumnAllocated<T>` at L180-189) means unused columns stay `null` until accessed.
-  - `RemoveAt` (`L70-100`) performs O(1) swap-with-last and returns the moved `Entity` so `World` updates its `EntityRecord.Row`.
+  - `RemoveAt` (`L70-100`) runs O(1) swap-with-last and returns the moved `Entity` so `World` updates its `EntityRecord.Row`.
   - Enforces `ObjectDisposedException.ThrowIf(_disposed, this)` across all accessors (`L58`, `L72`, `L105`, `L115`, `L125`, `L135`, `L142`, `L197`, `L210`).
   - **Gaps:** No per-column or per-chunk version/change ticks; no chunk partitioning (single monolithic buffer per archetype grows monotonically and never shrinks); no `Clear()` method.
 - `Query.cs` (L8-383): Zero-allocation `ref struct` enumerators (`Query<T1>` through `Query<T1, T2, T3, T4>`). Exposes primary/largest matching table directly (`Component1Span`..`Component4Span`) and iterates all matching tables via `foreach`.
@@ -85,7 +85,7 @@ This blueprint defines a staged **P0 / P1 / P2** upgrade to close those gaps whi
   - `CheckCollisions(ReadOnlySpan<AABB2D>, in AABB2D, Span<ushort>)` (`L149-192`): Purely scalar loop!
   - `CheckCircleCollisions` (`L240-313`): AVX2 + scalar only (no AVX-512F, no AdvSimd).
 - `CollisionSystem.cs` (L12-161):
-  - Inserts `Position2D + AABB2D` into `SpatialGrid2D` (`L43-60`), then queries neighbors per entity (`L63-154`), performs random-access `world.TryGetPositionAndBounds(otherId, ...)` (`L102`) into scratch arrays `_candMinX.._candMaxY`, dispatches `CheckCollisionsAvx512` when `candCount >= 16` (`L121-141`), and increments `_collisionCount`.
+  - Inserts `Position2D + AABB2D` into `SpatialGrid2D` (`L43-60`), then queries neighbors per entity (`L63-154`), runs random-access `world.TryGetPositionAndBounds(otherId, ...)` (`L102`) into scratch arrays `_candMinX.._candMaxY`, dispatches `CheckCollisionsAvx512` when `candCount >= 16` (`L121-141`), and increments `_collisionCount`.
   - **Gaps:** Produces only a scalar integer `CollisionCount`. No contact pairs, normals, penetration depths, trigger events, collision layers/masks, or solver integration.
 
 #### Rendering (`src/Glacier.Game/Rendering/`)
@@ -96,7 +96,7 @@ This blueprint defines a staged **P0 / P1 / P2** upgrade to close those gaps whi
 - `GlacierGraphicsGameRenderer.cs` (L16-274):
   - CPU scanline triangle rasterizer (`L92-185`) onto `LinearFramebuffer`.
   - **Textured sprites broken/unimplemented:** `DrawBatch(..., int textureId)` (`L62-90`) ignores `textureId` and `TexCoord`.
-  - **Host-staging blit:** `Present()` (`L205-218`) performs a CPU `Span<byte>.CopyTo` into `Swapchain.CurrentBackBuffer`.
+  - **Host-staging blit:** `Present()` (`L205-218`) executes a CPU `Span<byte>.CopyTo` into `Swapchain.CurrentBackBuffer`.
   - Single-threaded triangle loop; `GlacierGraphicsRenderer` in `Glacier.Desktop` uses the same host-staging pattern, and `D3D12Swapchain`/`VulkanSwapchain` in `Glacier.Desktop` currently operate in host-staging mode unless an external GPU device/queue is attached (`D3D12Swapchain.cs` L7-10, `VulkanSwapchain.cs` L58-66).
 - `SilkRenderer.cs` (L10-30): Obsolete wrapper forwarding to `GlacierGraphicsGameRenderer`.
 - `HeadlessRenderer.cs` (L10-70): Counter-only test/CI renderer.

@@ -53,7 +53,8 @@ public sealed class XpbdSolver2D : IScheduledSystem, IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (deltaTime <= 0f) return;
 
-        float subDt = deltaTime / Substeps;
+        int substeps = Math.Max(1, Substeps);
+        float subDt = deltaTime / substeps;
         int rbTypeId = ComponentType<RigidBody2D>.Id;
         int ccdTypeId = ComponentType<CcdBody2D>.Id;
         int aabbTypeId = ComponentType<AABB2D>.Id;
@@ -62,7 +63,7 @@ public sealed class XpbdSolver2D : IScheduledSystem, IDisposable
 
         Span<ShapeCastHit2D> hits = stackalloc ShapeCastHit2D[8];
         Span<int> cands = stackalloc int[16];
-        for (int step = 0; step < Substeps; step++)
+        for (int step = 0; step < substeps; step++)
         {
             // 1. Save previous positions and integrate unconstrained velocity -> position
             var dynQuery = world.Query<Position2D, Velocity2D, RigidBody2D>();

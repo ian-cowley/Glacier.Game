@@ -302,7 +302,7 @@ public sealed unsafe class EntityCommandBuffer : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteCommand(in CommandHeader hdr, ReadOnlySpan<byte> payload)
     {
-        int total = sizeof(CommandHeader) + payload.Length;
+        int total = checked(sizeof(CommandHeader) + payload.Length);
         byte* dst = Reserve(total);
         Unsafe.WriteUnaligned(dst, hdr);
         if (!payload.IsEmpty)
@@ -315,10 +315,16 @@ public sealed unsafe class EntityCommandBuffer : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte* Reserve(int bytes)
     {
-        int needed = _writeOffset + bytes;
+        if (bytes < 0)
+            throw new ArgumentOutOfRangeException(nameof(bytes));
+        long neededLong = (long)_writeOffset + bytes;
+        if (neededLong > int.MaxValue)
+            throw new InvalidOperationException("EntityCommandBuffer exceeded maximum addressable size.");
+        int needed = (int)neededLong;
         if (needed > _capacity)
         {
-            int newCap = Math.Max(_capacity * 2, needed);
+            long doubled = (long)_capacity * 2L;
+            int newCap = (int)Math.Min(int.MaxValue, Math.Max(doubled, neededLong));
             _buffer = (byte*)NativeMemory.AlignedRealloc(_buffer, (nuint)newCap, 64);
             _capacity = newCap;
         }

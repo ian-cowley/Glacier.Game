@@ -1,6 +1,7 @@
 namespace Glacier.Game.Collision;
 
 using System;
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Glacier.Game.Ecs;
@@ -103,25 +104,34 @@ public sealed unsafe class DynamicBvh3D : IDisposable
         if (_root == NullNode || entityIdsOut.IsEmpty) return 0;
 
         Span<int> stack = stackalloc int[256];
+        int[]? rented = null;
         int sp = 0;
         stack[sp++] = _root;
         int written = 0;
 
-        while (sp > 0 && written < entityIdsOut.Length)
+        try
         {
-            int nodeId = stack[--sp];
-            ref readonly Node n = ref _nodes[nodeId];
-            if (!n.Box.Overlaps(queryBox)) continue;
+            while (sp > 0 && written < entityIdsOut.Length)
+            {
+                int nodeId = stack[--sp];
+                ref readonly Node n = ref _nodes[nodeId];
+                if (!n.Box.Overlaps(queryBox)) continue;
 
-            if (n.IsLeaf)
-            {
-                entityIdsOut[written++] = n.EntityId;
+                if (n.IsLeaf)
+                {
+                    entityIdsOut[written++] = n.EntityId;
+                }
+                else
+                {
+                    if (sp + 2 > stack.Length) stack = GrowStack(stack, sp, ref rented);
+                    if (n.Child1 != NullNode) stack[sp++] = n.Child1;
+                    if (n.Child2 != NullNode) stack[sp++] = n.Child2;
+                }
             }
-            else if (sp + 2 <= stack.Length)
-            {
-                if (n.Child1 != NullNode) stack[sp++] = n.Child1;
-                if (n.Child2 != NullNode) stack[sp++] = n.Child2;
-            }
+        }
+        finally
+        {
+            if (rented != null) ArrayPool<int>.Shared.Return(rented);
         }
         return written;
     }
@@ -136,66 +146,75 @@ public sealed unsafe class DynamicBvh3D : IDisposable
         if (lenSq < 1e-12f) return false;
         Vector3 dir = direction / MathF.Sqrt(lenSq);
         Vector3 invDir = new(
-            MathF.Abs(dir.X) > 1e-8f ? 1f / dir.X : (dir.X >= 0f ? 1e30f : -1e30f),
-            MathF.Abs(dir.Y) > 1e-8f ? 1f / dir.Y : (dir.Y >= 0f ? 1e30f : -1e30f),
-            MathF.Abs(dir.Z) > 1e-8f ? 1f / dir.Z : (dir.Z >= 0f ? 1e30f : -1e30f));
+            dir.X != 0f ? 1f / dir.X : float.PositiveInfinity,
+            dir.Y != 0f ? 1f / dir.Y : float.PositiveInfinity,
+            dir.Z != 0f ? 1f / dir.Z : float.PositiveInfinity);
 
         Span<int> stack = stackalloc int[256];
+        int[]? rented = null;
         int sp = 0;
         stack[sp++] = _root;
         float bestDist = maxDistance;
         bool found = false;
         RaycastHit3D bestHit = default;
 
-        while (sp > 0)
+        try
         {
-            int nodeId = stack[--sp];
-            ref readonly Node n = ref _nodes[nodeId];
-            if (!IntersectRayBox(origin, invDir, bestDist, n.Box, out _, out _)) continue;
-
-            if (n.IsLeaf)
+            while (sp > 0)
             {
-                if ((n.Layer & layerMask) == 0) continue;
+                int nodeId = stack[--sp];
+                ref readonly Node n = ref _nodes[nodeId];
+                if (!IntersectRayBox(origin, invDir, bestDist, n.Box, out _, out _)) continue;
 
-                if (world != null && world.TryGetEntityRecord(n.EntityId, out var tbl, out int row) && tbl != null &&
-                    tbl.Archetype.Mask.Has(ComponentType<Transform3D>.Id))
+                if (n.IsLeaf)
                 {
-                    Vector3 pos = tbl.GetComponent<Transform3D>(row).Position;
-                    if (tbl.Archetype.Mask.Has(ComponentType<SphereCollider3D>.Id))
+                    if ((n.Layer & layerMask) == 0) continue;
+
+                    if (world != null && world.TryGetEntityRecord(n.EntityId, out var tbl, out int row) && tbl != null &&
+                        tbl.Archetype.Mask.Has(ComponentType<Transform3D>.Id))
                     {
-                        float r = tbl.GetComponent<SphereCollider3D>(row).Radius;
-                        if (IntersectRaySphere(origin, dir, bestDist, pos, r, out float d, out Vector3 norm))
+                        Vector3 pos = tbl.GetComponent<Transform3D>(row).Position;
+                        if (tbl.Archetype.Mask.Has(ComponentType<SphereCollider3D>.Id))
                         {
-                            bestDist = d;
-                            bestHit = new RaycastHit3D(n.EntityId, d, origin + dir * d, norm);
-                            found = true;
+                            float r = tbl.GetComponent<SphereCollider3D>(row).Radius;
+                            if (IntersectRaySphere(origin, dir, bestDist, pos, r, out float d, out Vector3 norm))
+                            {
+                                bestDist = d;
+                                bestHit = new RaycastHit3D(n.EntityId, d, origin + dir * d, norm);
+                                found = true;
+                            }
+                            continue;
                         }
-                        continue;
+                        if (tbl.Archetype.Mask.Has(ComponentType<AABB3D>.Id))
+                        {
+                            var box = tbl.GetComponent<AABB3D>(row).Translated(pos);
+                            if (IntersectRayBox(origin, invDir, bestDist, box, out float d, out Vector3 norm))
+                            {
+                                bestDist = d;
+                                bestHit = new RaycastHit3D(n.EntityId, d, origin + dir * d, norm);
+                                found = true;
+                            }
+                            continue;
+                        }
                     }
-                    if (tbl.Archetype.Mask.Has(ComponentType<AABB3D>.Id))
+                    else if (IntersectRayBox(origin, invDir, bestDist, n.Box, out float d, out Vector3 norm))
                     {
-                        var box = tbl.GetComponent<AABB3D>(row).Translated(pos);
-                        if (IntersectRayBox(origin, invDir, bestDist, box, out float d, out Vector3 norm))
-                        {
-                            bestDist = d;
-                            bestHit = new RaycastHit3D(n.EntityId, d, origin + dir * d, norm);
-                            found = true;
-                        }
-                        continue;
+                        bestDist = d;
+                        bestHit = new RaycastHit3D(n.EntityId, d, origin + dir * d, norm);
+                        found = true;
                     }
                 }
-                else if (IntersectRayBox(origin, invDir, bestDist, n.Box, out float d, out Vector3 norm))
+                else
                 {
-                    bestDist = d;
-                    bestHit = new RaycastHit3D(n.EntityId, d, origin + dir * d, norm);
-                    found = true;
+                    if (sp + 2 > stack.Length) stack = GrowStack(stack, sp, ref rented);
+                    if (n.Child1 != NullNode) stack[sp++] = n.Child1;
+                    if (n.Child2 != NullNode) stack[sp++] = n.Child2;
                 }
             }
-            else if (sp + 2 <= stack.Length)
-            {
-                if (n.Child1 != NullNode) stack[sp++] = n.Child1;
-                if (n.Child2 != NullNode) stack[sp++] = n.Child2;
-            }
+        }
+        finally
+        {
+            if (rented != null) ArrayPool<int>.Shared.Return(rented);
         }
 
         hit = bestHit;
@@ -297,12 +316,108 @@ public sealed unsafe class DynamicBvh3D : IDisposable
         int walk = newParent;
         while (walk != NullNode)
         {
+            walk = Balance(walk);
             int c1 = _nodes[walk].Child1;
             int c2 = _nodes[walk].Child2;
             _nodes[walk].Height = 1 + Math.Max(_nodes[c1].Height, _nodes[c2].Height);
             _nodes[walk].Box = AABB3D.Union(_nodes[c1].Box, _nodes[c2].Box);
             walk = _nodes[walk].ParentOrNext;
         }
+    }
+
+    private static int[] GrowStack(ReadOnlySpan<int> current, int sp, ref int[]? rented)
+    {
+        int newCap = Math.Max(current.Length * 2, sp + 2);
+        int[] next = ArrayPool<int>.Shared.Rent(newCap);
+        current[..sp].CopyTo(next);
+        if (rented != null) ArrayPool<int>.Shared.Return(rented);
+        rented = next;
+        return next;
+    }
+
+    private int Balance(int iA)
+    {
+        if (_nodes[iA].IsLeaf || _nodes[iA].Height < 2) return iA;
+
+        int iB = _nodes[iA].Child1;
+        int iC = _nodes[iA].Child2;
+        int balance = _nodes[iC].Height - _nodes[iB].Height;
+
+        if (balance > 1)
+        {
+            int iF = _nodes[iC].Child1;
+            int iG = _nodes[iC].Child2;
+            _nodes[iC].Child1 = iA;
+            _nodes[iC].ParentOrNext = _nodes[iA].ParentOrNext;
+            _nodes[iA].ParentOrNext = iC;
+            if (_nodes[iC].ParentOrNext != NullNode)
+            {
+                if (_nodes[_nodes[iC].ParentOrNext].Child1 == iA) _nodes[_nodes[iC].ParentOrNext].Child1 = iC;
+                else _nodes[_nodes[iC].ParentOrNext].Child2 = iC;
+            }
+            else _root = iC;
+
+            if (_nodes[iF].Height > _nodes[iG].Height)
+            {
+                _nodes[iC].Child2 = iF;
+                _nodes[iA].Child2 = iG;
+                _nodes[iG].ParentOrNext = iA;
+                _nodes[iA].Box = AABB3D.Union(_nodes[iB].Box, _nodes[iG].Box);
+                _nodes[iC].Box = AABB3D.Union(_nodes[iA].Box, _nodes[iF].Box);
+                _nodes[iA].Height = 1 + Math.Max(_nodes[iB].Height, _nodes[iG].Height);
+                _nodes[iC].Height = 1 + Math.Max(_nodes[iA].Height, _nodes[iF].Height);
+            }
+            else
+            {
+                _nodes[iC].Child2 = iG;
+                _nodes[iA].Child2 = iF;
+                _nodes[iF].ParentOrNext = iA;
+                _nodes[iA].Box = AABB3D.Union(_nodes[iB].Box, _nodes[iF].Box);
+                _nodes[iC].Box = AABB3D.Union(_nodes[iA].Box, _nodes[iG].Box);
+                _nodes[iA].Height = 1 + Math.Max(_nodes[iB].Height, _nodes[iF].Height);
+                _nodes[iC].Height = 1 + Math.Max(_nodes[iA].Height, _nodes[iG].Height);
+            }
+            return iC;
+        }
+
+        if (balance < -1)
+        {
+            int iD = _nodes[iB].Child1;
+            int iE = _nodes[iB].Child2;
+            _nodes[iB].Child1 = iA;
+            _nodes[iB].ParentOrNext = _nodes[iA].ParentOrNext;
+            _nodes[iA].ParentOrNext = iB;
+            if (_nodes[iB].ParentOrNext != NullNode)
+            {
+                if (_nodes[_nodes[iB].ParentOrNext].Child1 == iA) _nodes[_nodes[iB].ParentOrNext].Child1 = iB;
+                else _nodes[_nodes[iB].ParentOrNext].Child2 = iB;
+            }
+            else _root = iB;
+
+            if (_nodes[iD].Height > _nodes[iE].Height)
+            {
+                _nodes[iB].Child2 = iD;
+                _nodes[iA].Child1 = iE;
+                _nodes[iE].ParentOrNext = iA;
+                _nodes[iA].Box = AABB3D.Union(_nodes[iC].Box, _nodes[iE].Box);
+                _nodes[iB].Box = AABB3D.Union(_nodes[iA].Box, _nodes[iD].Box);
+                _nodes[iA].Height = 1 + Math.Max(_nodes[iC].Height, _nodes[iE].Height);
+                _nodes[iB].Height = 1 + Math.Max(_nodes[iA].Height, _nodes[iD].Height);
+            }
+            else
+            {
+                _nodes[iB].Child2 = iE;
+                _nodes[iA].Child1 = iD;
+                _nodes[iD].ParentOrNext = iA;
+                _nodes[iA].Box = AABB3D.Union(_nodes[iC].Box, _nodes[iD].Box);
+                _nodes[iB].Box = AABB3D.Union(_nodes[iA].Box, _nodes[iE].Box);
+                _nodes[iA].Height = 1 + Math.Max(_nodes[iC].Height, _nodes[iD].Height);
+                _nodes[iB].Height = 1 + Math.Max(_nodes[iA].Height, _nodes[iE].Height);
+            }
+            return iB;
+        }
+
+        return iA;
     }
 
     private void RemoveLeaf(int leaf)

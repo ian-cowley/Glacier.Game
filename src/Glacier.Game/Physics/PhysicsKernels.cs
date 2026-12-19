@@ -20,6 +20,9 @@ public static unsafe class PhysicsKernels
     {
         int count = posX.Length;
         if (count == 0) return;
+        if (posY.Length < count) throw new ArgumentException("posY must be at least as long as posX.", nameof(posY));
+        if (velX.Length < count) throw new ArgumentException("velX must be at least as long as posX.", nameof(velX));
+        if (velY.Length < count) throw new ArgumentException("velY must be at least as long as posX.", nameof(velY));
 
         fixed (float* pPosX = posX, pPosY = posY)
         fixed (float* pVelX = velX, pVelY = velY)
@@ -114,6 +117,7 @@ public static unsafe class PhysicsKernels
     {
         int count = positions.Length;
         if (count == 0) return;
+        if (velocities.Length < count) throw new ArgumentException("velocities must be at least as long as positions.", nameof(velocities));
 
         fixed (Position2D* pPos = positions)
         fixed (Velocity2D* pVel = velocities)
@@ -300,6 +304,7 @@ public static unsafe class PhysicsKernels
     {
         int count = velX.Length;
         if (count == 0) return;
+        if (velY.Length < count) throw new ArgumentException("velY must be at least as long as velX.", nameof(velY));
 
         float factor = Math.Clamp(1.0f - (drag * dt), 0.0f, 1.0f);
         fixed (float* pVx = velX, pVy = velY)
@@ -335,6 +340,15 @@ public static unsafe class PhysicsKernels
                     Vector256.Store(Vector256.Multiply(Vector256.Load(pVy + i), vFac), pVy + i);
                 }
             }
+            else if (AdvSimd.IsSupported && count >= 4)
+            {
+                var vFac = Vector128.Create(factor);
+                for (; i <= count - 4; i += 4)
+                {
+                    AdvSimd.Store(pVx + i, Vector128.Multiply(AdvSimd.LoadVector128(pVx + i), vFac));
+                    AdvSimd.Store(pVy + i, Vector128.Multiply(AdvSimd.LoadVector128(pVy + i), vFac));
+                }
+            }
 
             for (; i < count; i++)
             {
@@ -357,6 +371,10 @@ public static unsafe class PhysicsKernels
         float restitution = 0.9f)
     {
         int count = posX.Length;
+        if (count == 0) return;
+        if (posY.Length < count) throw new ArgumentException("posY must be at least as long as posX.", nameof(posY));
+        if (velX.Length < count) throw new ArgumentException("velX must be at least as long as posX.", nameof(velX));
+        if (velY.Length < count) throw new ArgumentException("velY must be at least as long as posX.", nameof(velY));
         fixed (float* pX = posX, pY = posY, pVx = velX, pVy = velY)
         {
             int i = 0;
@@ -380,8 +398,10 @@ public static unsafe class PhysicsKernels
                     var hitX = Vector512.BitwiseOr(Vector512.LessThan(x, vMinX), Vector512.GreaterThan(x, vMaxX));
                     var hitY = Vector512.BitwiseOr(Vector512.LessThan(y, vMinY), Vector512.GreaterThan(y, vMaxY));
 
-                    Vector512.Store(Vector512.Min(Vector512.Max(x, vMinX), vMaxX), pX + i);
-                    Vector512.Store(Vector512.Min(Vector512.Max(y, vMinY), vMaxY), pY + i);
+                    var clampedX = Vector512.Min(Vector512.Max(x, vMinX), vMaxX);
+                    var clampedY = Vector512.Min(Vector512.Max(y, vMinY), vMaxY);
+                    Vector512.Store(Vector512.ConditionalSelect(Vector512.Equals(x, x), clampedX, x), pX + i);
+                    Vector512.Store(Vector512.ConditionalSelect(Vector512.Equals(y, y), clampedY, y), pY + i);
                     Vector512.Store(Vector512.ConditionalSelect(hitX, Vector512.Multiply(vx, vNegRest), vx), pVx + i);
                     Vector512.Store(Vector512.ConditionalSelect(hitY, Vector512.Multiply(vy, vNegRest), vy), pVy + i);
                 }
@@ -404,8 +424,10 @@ public static unsafe class PhysicsKernels
                     var hitX = Vector256.BitwiseOr(Vector256.LessThan(x, vMinX), Vector256.GreaterThan(x, vMaxX));
                     var hitY = Vector256.BitwiseOr(Vector256.LessThan(y, vMinY), Vector256.GreaterThan(y, vMaxY));
 
-                    Vector256.Store(Vector256.Min(Vector256.Max(x, vMinX), vMaxX), pX + i);
-                    Vector256.Store(Vector256.Min(Vector256.Max(y, vMinY), vMaxY), pY + i);
+                    var clampedX = Vector256.Min(Vector256.Max(x, vMinX), vMaxX);
+                    var clampedY = Vector256.Min(Vector256.Max(y, vMinY), vMaxY);
+                    Vector256.Store(Vector256.ConditionalSelect(Vector256.Equals(x, x), clampedX, x), pX + i);
+                    Vector256.Store(Vector256.ConditionalSelect(Vector256.Equals(y, y), clampedY, y), pY + i);
                     Vector256.Store(Vector256.ConditionalSelect(hitX, Vector256.Multiply(vx, vNegRest), vx), pVx + i);
                     Vector256.Store(Vector256.ConditionalSelect(hitY, Vector256.Multiply(vy, vNegRest), vy), pVy + i);
                 }
@@ -428,8 +450,10 @@ public static unsafe class PhysicsKernels
                     var hitX = Vector128.BitwiseOr(Vector128.LessThan(x, vMinX), Vector128.GreaterThan(x, vMaxX));
                     var hitY = Vector128.BitwiseOr(Vector128.LessThan(y, vMinY), Vector128.GreaterThan(y, vMaxY));
 
-                    AdvSimd.Store(pX + i, Vector128.Min(Vector128.Max(x, vMinX), vMaxX));
-                    AdvSimd.Store(pY + i, Vector128.Min(Vector128.Max(y, vMinY), vMaxY));
+                    var clampedX = Vector128.Min(Vector128.Max(x, vMinX), vMaxX);
+                    var clampedY = Vector128.Min(Vector128.Max(y, vMinY), vMaxY);
+                    AdvSimd.Store(pX + i, Vector128.ConditionalSelect(Vector128.Equals(x, x), clampedX, x));
+                    AdvSimd.Store(pY + i, Vector128.ConditionalSelect(Vector128.Equals(y, y), clampedY, y));
                     AdvSimd.Store(pVx + i, Vector128.ConditionalSelect(hitX, Vector128.Multiply(vx, vNegRest), vx));
                     AdvSimd.Store(pVy + i, Vector128.ConditionalSelect(hitY, Vector128.Multiply(vy, vNegRest), vy));
                 }
@@ -474,6 +498,8 @@ public static unsafe class PhysicsKernels
         float restitution = 0.9f)
     {
         int count = positions.Length;
+        if (count == 0) return;
+        if (velocities.Length < count) throw new ArgumentException("velocities must be at least as long as positions.", nameof(velocities));
         fixed (Position2D* pPos = positions)
         fixed (Velocity2D* pVel = velocities)
         {
@@ -496,7 +522,8 @@ public static unsafe class PhysicsKernels
                         var p = Vector512.LoadAligned(pPF + i);
                         var v = Vector512.LoadAligned(pVF + i);
                         var hit = Vector512.BitwiseOr(Vector512.LessThan(p, vMin), Vector512.GreaterThan(p, vMax));
-                        Vector512.StoreAligned(Vector512.Min(Vector512.Max(p, vMin), vMax), pPF + i);
+                        var clamped = Vector512.Min(Vector512.Max(p, vMin), vMax);
+                        Vector512.StoreAligned(Vector512.ConditionalSelect(Vector512.Equals(p, p), clamped, p), pPF + i);
                         Vector512.StoreAligned(Vector512.ConditionalSelect(hit, Vector512.Multiply(v, vNegRest), v), pVF + i);
                     }
                 }
@@ -507,7 +534,8 @@ public static unsafe class PhysicsKernels
                         var p = Vector512.Load(pPF + i);
                         var v = Vector512.Load(pVF + i);
                         var hit = Vector512.BitwiseOr(Vector512.LessThan(p, vMin), Vector512.GreaterThan(p, vMax));
-                        Vector512.Store(Vector512.Min(Vector512.Max(p, vMin), vMax), pPF + i);
+                        var clamped = Vector512.Min(Vector512.Max(p, vMin), vMax);
+                        Vector512.Store(Vector512.ConditionalSelect(Vector512.Equals(p, p), clamped, p), pPF + i);
                         Vector512.Store(Vector512.ConditionalSelect(hit, Vector512.Multiply(v, vNegRest), v), pVF + i);
                     }
                 }
@@ -523,7 +551,8 @@ public static unsafe class PhysicsKernels
                     var p = Vector256.Load(pPF + i);
                     var v = Vector256.Load(pVF + i);
                     var hit = Vector256.BitwiseOr(Vector256.LessThan(p, vMin), Vector256.GreaterThan(p, vMax));
-                    Vector256.Store(Vector256.Min(Vector256.Max(p, vMin), vMax), pPF + i);
+                    var clamped = Vector256.Min(Vector256.Max(p, vMin), vMax);
+                    Vector256.Store(Vector256.ConditionalSelect(Vector256.Equals(p, p), clamped, p), pPF + i);
                     Vector256.Store(Vector256.ConditionalSelect(hit, Vector256.Multiply(v, vNegRest), v), pVF + i);
                 }
             }
@@ -538,7 +567,8 @@ public static unsafe class PhysicsKernels
                     var p = AdvSimd.LoadVector128(pPF + i);
                     var v = AdvSimd.LoadVector128(pVF + i);
                     var hit = Vector128.BitwiseOr(Vector128.LessThan(p, vMin), Vector128.GreaterThan(p, vMax));
-                    AdvSimd.Store(pPF + i, Vector128.Min(Vector128.Max(p, vMin), vMax));
+                    var clamped = Vector128.Min(Vector128.Max(p, vMin), vMax);
+                    AdvSimd.Store(pPF + i, Vector128.ConditionalSelect(Vector128.Equals(p, p), clamped, p));
                     AdvSimd.Store(pVF + i, Vector128.ConditionalSelect(hit, Vector128.Multiply(v, vNegRest), v));
                 }
             }

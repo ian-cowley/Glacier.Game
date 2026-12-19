@@ -67,23 +67,23 @@ public sealed unsafe class SpatialGrid2D : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (entityId < 0) return;
-        if (maxX < minX) (minX, maxX) = (maxX, minX);
-        if (maxY < minY) (minY, maxY) = (maxY, minY);
-
-        int minCx = (int)MathF.Floor(minX * _invCellSize);
-        int maxCx = (int)MathF.Floor(maxX * _invCellSize);
-        int minCy = (int)MathF.Floor(minY * _invCellSize);
-        int maxCy = (int)MathF.Floor(maxY * _invCellSize);
-
-        long spanX = (long)maxCx - minCx + 1L;
-        long spanY = (long)maxCy - minCy + 1L;
-        if (spanX == 1 && spanY == 1)
+        if (!TryComputeCellBounds(minX, maxX, minY, maxY, out int minCx, out int maxCx, out int minCy, out int maxCy, out bool spansAll, out long spanCells))
+        {
+            return;
+        }
+        if (spansAll)
+        {
+            for (int h = 0; h < _cellCount; h++)
+                InsertIntoBucket(entityId, h);
+            return;
+        }
+        if (spanCells == 1)
         {
             InsertIntoBucket(entityId, HashCoords(minCx, minCy));
             return;
         }
 
-        if (spanX * spanY <= 64)
+        if (spanCells <= 64)
         {
             Span<int> visitedHashes = stackalloc int[64];
             int visitedCount = 0;
@@ -114,7 +114,7 @@ public sealed unsafe class SpatialGrid2D : IDisposable
         try
         {
             Array.Clear(rented, 0, _cellCount);
-            if (spanX * spanY >= _cellCount)
+            if (spanCells >= _cellCount)
             {
                 for (int h = 0; h < _cellCount; h++)
                 {
@@ -218,17 +218,25 @@ public sealed unsafe class SpatialGrid2D : IDisposable
     public int QueryBounds(float minX, float maxX, float minY, float maxY, Span<int> results)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (maxX < minX) (minX, maxX) = (maxX, minX);
-        if (maxY < minY) (minY, maxY) = (maxY, minY);
-
-        int minCx = (int)MathF.Floor(minX * _invCellSize);
-        int maxCx = (int)MathF.Floor(maxX * _invCellSize);
-        int minCy = (int)MathF.Floor(minY * _invCellSize);
-        int maxCy = (int)MathF.Floor(maxY * _invCellSize);
-
         int written = 0;
         int maxResults = results.Length;
-        long spanCells = ((long)maxCx - minCx + 1L) * ((long)maxCy - minCy + 1L);
+        if (maxResults == 0 || !TryComputeCellBounds(minX, maxX, minY, maxY, out int minCx, out int maxCx, out int minCy, out int maxCy, out bool spansAll, out long spanCells))
+        {
+            return 0;
+        }
+        if (spansAll)
+        {
+            for (int h = 0; h < _cellCount && written < maxResults; h++)
+            {
+                int node = _cellHeads[h];
+                while (node != -1 && written < maxResults)
+                {
+                    results[written++] = _entryEntityIds[node];
+                    node = _entryNext[node];
+                }
+            }
+            return written;
+        }
 
         if (spanCells <= 64)
         {
@@ -307,16 +315,17 @@ public sealed unsafe class SpatialGrid2D : IDisposable
     public int QueryBounds(float minX, float maxX, float minY, float maxY, ref int[] buffer)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (maxX < minX) (minX, maxX) = (maxX, minX);
-        if (maxY < minY) (minY, maxY) = (maxY, minY);
-
-        int minCx = (int)MathF.Floor(minX * _invCellSize);
-        int maxCx = (int)MathF.Floor(maxX * _invCellSize);
-        int minCy = (int)MathF.Floor(minY * _invCellSize);
-        int maxCy = (int)MathF.Floor(maxY * _invCellSize);
-
         int written = 0;
-        long spanCells = ((long)maxCx - minCx + 1L) * ((long)maxCy - minCy + 1L);
+        if (!TryComputeCellBounds(minX, maxX, minY, maxY, out int minCx, out int maxCx, out int minCy, out int maxCy, out bool spansAll, out long spanCells))
+        {
+            return 0;
+        }
+        if (spansAll)
+        {
+            for (int h = 0; h < _cellCount; h++)
+                AppendBucket(h, ref buffer, ref written);
+            return written;
+        }
 
         if (spanCells <= 64)
         {
@@ -374,6 +383,49 @@ public sealed unsafe class SpatialGrid2D : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryComputeCellBounds(
+        float minX, float maxX, float minY, float maxY,
+        out int minCx, out int maxCx, out int minCy, out int maxCy,
+        out bool spansAll, out long spanCells)
+    {
+        minCx = maxCx = minCy = maxCy = 0;
+        spansAll = false;
+        spanCells = 0;
+
+        if (float.IsNaN(minX) || float.IsNaN(maxX) || float.IsNaN(minY) || float.IsNaN(maxY))
+            return false;
+
+        if (maxX < minX) (minX, maxX) = (maxX, minX);
+        if (maxY < minY) (minY, maxY) = (maxY, minY);
+
+        const float MaxCoord = 1e9f;
+        if (!float.IsFinite(minX) || !float.IsFinite(maxX) || !float.IsFinite(minY) || !float.IsFinite(maxY) ||
+            MathF.Abs(minX * _invCellSize) > MaxCoord || MathF.Abs(maxX * _invCellSize) > MaxCoord ||
+            MathF.Abs(minY * _invCellSize) > MaxCoord || MathF.Abs(maxY * _invCellSize) > MaxCoord)
+        {
+            spansAll = true;
+            spanCells = _cellCount;
+            return true;
+        }
+
+        minCx = (int)MathF.Floor(minX * _invCellSize);
+        maxCx = (int)MathF.Floor(maxX * _invCellSize);
+        minCy = (int)MathF.Floor(minY * _invCellSize);
+        maxCy = (int)MathF.Floor(maxY * _invCellSize);
+
+        long spanX = (long)maxCx - minCx + 1L;
+        long spanY = (long)maxCy - minCy + 1L;
+        if (spanX <= 0 || spanY <= 0 || spanX >= _cellCount || spanY >= _cellCount || spanX > _cellCount / spanY)
+        {
+            spansAll = true;
+            spanCells = _cellCount;
+            return true;
+        }
+
+        spanCells = spanX * spanY;
+        return true;
+    }
+
     private void AppendBucket(int hash, ref int[] buffer, ref int written)
     {
         int node = _cellHeads[hash];

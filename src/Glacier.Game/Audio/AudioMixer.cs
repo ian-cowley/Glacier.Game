@@ -54,9 +54,11 @@ public unsafe sealed class AudioMixer : IDisposable
     private int _clipCount;
 
     private readonly MixerCommand[] _commandRing;
+    private readonly int[] _voiceReserved;
+    private readonly int[] _voiceGen;
     private int _cmdHead;
     private int _cmdTail;
-    private SpinLock _cmdLock = new(false);
+    private readonly object _producerLock = new();
 
     private readonly float[] _scratchBuffer;
     private float _masterVolume = 1.0f;
@@ -80,7 +82,7 @@ public unsafe sealed class AudioMixer : IDisposable
             int count = 0;
             for (int i = 0; i < _maxVoices; i++)
             {
-                if (_voices[i].Active != 0) count++;
+                if (Volatile.Read(ref _voiceReserved[i]) != 0) count++;
             }
             return count;
         }
@@ -98,9 +100,12 @@ public unsafe sealed class AudioMixer : IDisposable
         _maxVoices = maxVoices;
         _clips = new AudioClip?[maxClips];
         _voices = (VoiceState*)NativeMemory.AllocZeroed((nuint)maxVoices, (nuint)sizeof(VoiceState));
+        _voiceReserved = new int[maxVoices];
+        _voiceGen = new int[maxVoices];
         for (int i = 0; i < maxVoices; i++)
         {
             _voices[i].Generation = 1;
+            _voiceGen[i] = 1;
             _voices[i].Pitch = 1.0f;
         }
 
@@ -136,14 +141,16 @@ public unsafe sealed class AudioMixer : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (GetClip(clipId) == null) return 0;
 
-        bool taken = false;
-        _cmdLock.Enter(ref taken);
-        try
+        float clampedVol = Math.Clamp(volume, 0f, 4f);
+        float clampedPan = Math.Clamp(pan, -1f, 1f);
+        float clampedPitch = Math.Clamp(pitch, 0.25f, 4f);
+
+        lock (_producerLock)
         {
             int chosen = -1;
             for (int i = 0; i < _maxVoices; i++)
             {
-                if (_voices[i].Active == 0)
+                if (Interlocked.CompareExchange(ref _voiceReserved[i], 1, 0) == 0)
                 {
                     chosen = i;
                     break;
@@ -151,34 +158,27 @@ public unsafe sealed class AudioMixer : IDisposable
             }
             if (chosen < 0) return 0;
 
-            uint gen = _voices[chosen].Generation + 1;
+            uint gen = unchecked((uint)_voiceGen[chosen] + 1u);
             if (gen == 0) gen = 1;
-            _voices[chosen].Generation = gen;
-            _voices[chosen].Active = 1; // Reserve immediately to prevent double-claim from concurrent callers
-            _voices[chosen].ClipId = clipId;
-            _voices[chosen].SampleFrameCursor = 0.0;
-            _voices[chosen].Volume = Math.Clamp(volume, 0f, 4f);
-            _voices[chosen].Pan = Math.Clamp(pan, -1f, 1f);
-            _voices[chosen].Pitch = Math.Clamp(pitch, 0.25f, 4f);
-            _voices[chosen].Loop = loop ? (byte)1 : (byte)0;
+            Volatile.Write(ref _voiceGen[chosen], unchecked((int)gen));
 
-            EnqueueLocked(new MixerCommand
+            if (!TryEnqueueProducerLocked(new MixerCommand
             {
                 Kind = CommandKind.Play,
                 VoiceSlot = chosen,
                 Generation = gen,
                 ClipId = clipId,
-                Volume = _voices[chosen].Volume,
-                Pan = _voices[chosen].Pan,
-                Pitch = _voices[chosen].Pitch,
+                Volume = clampedVol,
+                Pan = clampedPan,
+                Pitch = clampedPitch,
                 Loop = loop
-            });
+            }))
+            {
+                Volatile.Write(ref _voiceReserved[chosen], 0);
+                return 0;
+            }
 
             return ((ulong)gen << 32) | (uint)chosen;
-        }
-        finally
-        {
-            if (taken) _cmdLock.Exit(false);
         }
     }
 
@@ -188,7 +188,7 @@ public unsafe sealed class AudioMixer : IDisposable
         int slot = (int)(uint)voiceHandle;
         uint gen = (uint)(voiceHandle >> 32);
         if ((uint)slot >= (uint)_maxVoices) return false;
-        return _voices[slot].Active != 0 && _voices[slot].Generation == gen;
+        return Volatile.Read(ref _voiceReserved[slot]) != 0 && unchecked((uint)Volatile.Read(ref _voiceGen[slot])) == gen;
     }
 
     public void UpdateVoice(ulong voiceHandle, float volume, float pan, float pitch = 1.0f)
@@ -198,11 +198,9 @@ public unsafe sealed class AudioMixer : IDisposable
         uint gen = (uint)(voiceHandle >> 32);
         if ((uint)slot >= (uint)_maxVoices) return;
 
-        bool taken = false;
-        _cmdLock.Enter(ref taken);
-        try
+        lock (_producerLock)
         {
-            EnqueueLocked(new MixerCommand
+            TryEnqueueProducerLocked(new MixerCommand
             {
                 Kind = CommandKind.UpdateVoice,
                 VoiceSlot = slot,
@@ -211,10 +209,6 @@ public unsafe sealed class AudioMixer : IDisposable
                 Pan = Math.Clamp(pan, -1f, 1f),
                 Pitch = Math.Clamp(pitch, 0.25f, 4f)
             });
-        }
-        finally
-        {
-            if (taken) _cmdLock.Exit(false);
         }
     }
 
@@ -225,102 +219,95 @@ public unsafe sealed class AudioMixer : IDisposable
         uint gen = (uint)(voiceHandle >> 32);
         if ((uint)slot >= (uint)_maxVoices) return;
 
-        bool taken = false;
-        _cmdLock.Enter(ref taken);
-        try
+        lock (_producerLock)
         {
-            EnqueueLocked(new MixerCommand
+            TryEnqueueProducerLocked(new MixerCommand
             {
                 Kind = CommandKind.Stop,
                 VoiceSlot = slot,
                 Generation = gen
             });
         }
-        finally
-        {
-            if (taken) _cmdLock.Exit(false);
-        }
     }
 
     public void StopAll()
     {
         if (_disposed) return;
-        bool taken = false;
-        _cmdLock.Enter(ref taken);
-        try
+        lock (_producerLock)
         {
-            EnqueueLocked(new MixerCommand { Kind = CommandKind.StopAll });
-        }
-        finally
-        {
-            if (taken) _cmdLock.Exit(false);
+            TryEnqueueProducerLocked(new MixerCommand { Kind = CommandKind.StopAll });
         }
     }
 
-    private void EnqueueLocked(in MixerCommand cmd)
+    private bool TryEnqueueProducerLocked(in MixerCommand cmd)
     {
-        int nextTail = (_cmdTail + 1) % _commandRing.Length;
-        if (nextTail == _cmdHead)
+        int tail = _cmdTail;
+        int nextTail = (tail + 1) % _commandRing.Length;
+        int head = Volatile.Read(ref _cmdHead);
+        if (nextTail == head)
         {
-            // Drop oldest command if saturated rather than blocking audio thread
-            _cmdHead = (_cmdHead + 1) % _commandRing.Length;
+            // Ring saturated: drop newest command without mutating consumer head.
+            return false;
         }
-        _commandRing[_cmdTail] = cmd;
-        _cmdTail = nextTail;
+        _commandRing[tail] = cmd;
+        Volatile.Write(ref _cmdTail, nextTail);
+        return true;
     }
 
     private void DrainCommands()
     {
-        bool taken = false;
-        _cmdLock.Enter(ref taken);
-        try
+        int head = _cmdHead;
+        int tail = Volatile.Read(ref _cmdTail);
+        while (head != tail)
         {
-            while (_cmdHead != _cmdTail)
-            {
-                MixerCommand cmd = _commandRing[_cmdHead];
-                _cmdHead = (_cmdHead + 1) % _commandRing.Length;
+            MixerCommand cmd = _commandRing[head];
+            head = (head + 1) % _commandRing.Length;
 
-                switch (cmd.Kind)
-                {
-                    case CommandKind.Play:
-                        if ((uint)cmd.VoiceSlot < (uint)_maxVoices && _voices[cmd.VoiceSlot].Generation == cmd.Generation)
-                        {
-                            _voices[cmd.VoiceSlot].ClipId = cmd.ClipId;
-                            _voices[cmd.VoiceSlot].SampleFrameCursor = 0.0;
-                            _voices[cmd.VoiceSlot].Volume = cmd.Volume;
-                            _voices[cmd.VoiceSlot].Pan = cmd.Pan;
-                            _voices[cmd.VoiceSlot].Pitch = cmd.Pitch;
-                            _voices[cmd.VoiceSlot].Loop = cmd.Loop ? (byte)1 : (byte)0;
-                            _voices[cmd.VoiceSlot].Active = 1;
-                        }
-                        break;
-                    case CommandKind.UpdateVoice:
-                        if ((uint)cmd.VoiceSlot < (uint)_maxVoices &&
-                            _voices[cmd.VoiceSlot].Generation == cmd.Generation &&
-                            _voices[cmd.VoiceSlot].Active != 0)
-                        {
-                            _voices[cmd.VoiceSlot].Volume = cmd.Volume;
-                            _voices[cmd.VoiceSlot].Pan = cmd.Pan;
-                            _voices[cmd.VoiceSlot].Pitch = cmd.Pitch;
-                        }
-                        break;
-                    case CommandKind.Stop:
-                        if ((uint)cmd.VoiceSlot < (uint)_maxVoices && _voices[cmd.VoiceSlot].Generation == cmd.Generation)
-                        {
-                            _voices[cmd.VoiceSlot].Active = 0;
-                        }
-                        break;
-                    case CommandKind.StopAll:
-                        for (int i = 0; i < _maxVoices; i++)
-                            _voices[i].Active = 0;
-                        break;
-                }
+            switch (cmd.Kind)
+            {
+                case CommandKind.Play:
+                    if ((uint)cmd.VoiceSlot < (uint)_maxVoices)
+                    {
+                        _voices[cmd.VoiceSlot].Generation = cmd.Generation;
+                        _voices[cmd.VoiceSlot].ClipId = cmd.ClipId;
+                        _voices[cmd.VoiceSlot].SampleFrameCursor = 0.0;
+                        _voices[cmd.VoiceSlot].Volume = cmd.Volume;
+                        _voices[cmd.VoiceSlot].Pan = cmd.Pan;
+                        _voices[cmd.VoiceSlot].Pitch = cmd.Pitch;
+                        _voices[cmd.VoiceSlot].Loop = cmd.Loop ? (byte)1 : (byte)0;
+                        _voices[cmd.VoiceSlot].Active = 1;
+                    }
+                    break;
+                case CommandKind.UpdateVoice:
+                    if ((uint)cmd.VoiceSlot < (uint)_maxVoices &&
+                        _voices[cmd.VoiceSlot].Generation == cmd.Generation &&
+                        _voices[cmd.VoiceSlot].Active != 0)
+                    {
+                        _voices[cmd.VoiceSlot].Volume = cmd.Volume;
+                        _voices[cmd.VoiceSlot].Pan = cmd.Pan;
+                        _voices[cmd.VoiceSlot].Pitch = cmd.Pitch;
+                    }
+                    break;
+                case CommandKind.Stop:
+                    if ((uint)cmd.VoiceSlot < (uint)_maxVoices && _voices[cmd.VoiceSlot].Generation == cmd.Generation)
+                    {
+                        _voices[cmd.VoiceSlot].Active = 0;
+                        if (unchecked((uint)Volatile.Read(ref _voiceGen[cmd.VoiceSlot])) == cmd.Generation)
+                            Volatile.Write(ref _voiceReserved[cmd.VoiceSlot], 0);
+                    }
+                    break;
+                case CommandKind.StopAll:
+                    for (int i = 0; i < _maxVoices; i++)
+                    {
+                        uint activeGen = _voices[i].Generation;
+                        _voices[i].Active = 0;
+                        if (unchecked((uint)Volatile.Read(ref _voiceGen[i])) == activeGen)
+                            Volatile.Write(ref _voiceReserved[i], 0);
+                    }
+                    break;
             }
         }
-        finally
-        {
-            if (taken) _cmdLock.Exit(false);
-        }
+        Volatile.Write(ref _cmdHead, head);
     }
 
     /// <summary>
@@ -344,10 +331,16 @@ public unsafe sealed class AudioMixer : IDisposable
             if (clip == null || clip.SampleCount == 0 || clip.Channels <= 0 || clip.SampleRate <= 0)
             {
                 voice.Active = 0;
+                if (unchecked((uint)Volatile.Read(ref _voiceGen[v])) == voice.Generation)
+                    Volatile.Write(ref _voiceReserved[v], 0);
                 continue;
             }
 
             MixVoice(ref voice, clip, interleavedOutput, framesRequested);
+            if (voice.Active == 0 && unchecked((uint)Volatile.Read(ref _voiceGen[v])) == voice.Generation)
+            {
+                Volatile.Write(ref _voiceReserved[v], 0);
+            }
         }
 
         ApplyMasterVolumeAndClampSimd(interleavedOutput, MasterVolume);

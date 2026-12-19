@@ -109,7 +109,9 @@ public sealed unsafe partial class GpuSpriteRenderer
     private delegate* unmanaged<IntPtr, uint, ulong*, int> _vkResetFences;
     private delegate* unmanaged<IntPtr, uint, VkSubmitInfo*, ulong, int> _vkQueueSubmit;
 
-    private readonly ulong[] _vkTexDescSets = new ulong[MaxTextures];
+    private const ulong VkStagingOffsetAlignment = 512;
+
+    private readonly ulong[] _vkTexDescSets = new ulong[VkFramesInFlight * MaxTextures];
     private ulong _vkUploadStagingBuf;
     private ulong _vkUploadStagingMem;
     private ulong _vkUploadStagingBytes;
@@ -313,10 +315,10 @@ public sealed unsafe partial class GpuSpriteRenderer
         var dpInfo = new VkDescriptorPoolCreateInfo { sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, maxSets = (uint)(MaxTextures * VkFramesInFlight), poolSizeCount = 2, pPoolSizes = poolSizes };
         ThrowVk(_vkCreateDescriptorPool(_vkDevice, &dpInfo, IntPtr.Zero, out _vkDescPool), "vkCreateDescriptorPool");
 
-        // Allocate 1 descriptor set per texture slot (we bind per frame-slot's SSBO? Simpler: update slot 0..MaxTextures-1)
-        var dslArray = stackalloc ulong[MaxTextures];
-        for (int i = 0; i < MaxTextures; i++) dslArray[i] = _vkDescSetLayout;
-        var dsAlloc = new VkDescriptorSetAllocateInfo { sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, descriptorPool = _vkDescPool, descriptorSetCount = MaxTextures, pSetLayouts = dslArray };
+        // Allocate MaxTextures descriptor sets per frame-in-flight so updating current slot never mutates a live peer frame.
+        var dslArray = stackalloc ulong[MaxTextures * VkFramesInFlight];
+        for (int i = 0; i < MaxTextures * VkFramesInFlight; i++) dslArray[i] = _vkDescSetLayout;
+        var dsAlloc = new VkDescriptorSetAllocateInfo { sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, descriptorPool = _vkDescPool, descriptorSetCount = (uint)(MaxTextures * VkFramesInFlight), pSetLayouts = dslArray };
         fixed (ulong* pSets = _vkTexDescSets)
         {
             ThrowVk(_vkAllocateDescriptorSets(_vkDevice, &dsAlloc, pSets), "vkAllocateDescriptorSets");
@@ -471,17 +473,32 @@ public sealed unsafe partial class GpuSpriteRenderer
         ThrowVk(_vkWaitForFences(_vkDevice, 1, &fence, 1, ulong.MaxValue), "vkWaitForFences");
         ThrowVk(_vkResetFences(_vkDevice, 1, &fence), "vkResetFences");
 
-        // Ensure any dirty textures are staged and descriptor sets updated
+        // Stage dirty textures and update only this frame slot's descriptor sets.
         ulong totalDirtyBytes = 0;
+        bool needsStagingResize = false;
+        bool hasTextureReplace = false;
         for (int t = 0; t < MaxTextures; t++)
         {
             if (_textureDirty[t] && _cpuTextures[t] != null)
             {
-                if (t != 0) UploadVkTextureSlot(t);
-                totalDirtyBytes += _cpuTextures[t]!.ByteSize;
+                if (t != 0 && (_vkImageViews[t] != 0 || _vkImages[t] != 0 || _vkImageMemories[t] != 0))
+                    hasTextureReplace = true;
+                totalDirtyBytes = checked(totalDirtyBytes + AlignUp(_cpuTextures[t]!.ByteSize, VkStagingOffsetAlignment));
             }
         }
-        if (totalDirtyBytes > _vkUploadStagingBytes && totalDirtyBytes > 0)
+        needsStagingResize = totalDirtyBytes > _vkUploadStagingBytes && totalDirtyBytes > 0;
+        if (hasTextureReplace || needsStagingResize)
+        {
+            WaitPeerVkFences(slot);
+        }
+        for (int t = 0; t < MaxTextures; t++)
+        {
+            if (_textureDirty[t] && _cpuTextures[t] != null && t != 0)
+            {
+                UploadVkTextureSlot(t);
+            }
+        }
+        if (needsStagingResize)
         {
             if (_vkUploadStagingBuf != 0)
             {
@@ -526,19 +543,21 @@ public sealed unsafe partial class GpuSpriteRenderer
             var toShader = new VkImageMemoryBarrier { sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, srcAccessMask = 0x1000, dstAccessMask = 0x20, oldLayout = 7, newLayout = 5 /* SHADER_READ_ONLY_OPTIMAL */, srcQueueFamilyIndex = ~0u, dstQueueFamilyIndex = ~0u, image = _vkImages[t], subresourceRange = range };
             _vkCmdPipelineBarrier(cmd, 0x1000, 0x80 /* FRAGMENT_SHADER */, 0, 0, IntPtr.Zero, 0, IntPtr.Zero, 1, &toShader);
 
-            stagingOffset += tex.ByteSize;
+            stagingOffset = AlignUp(stagingOffset + tex.ByteSize, VkStagingOffsetAlignment);
         }
 
-        // Update descriptor sets for this frame's instance buffer + active textures
+        // Update descriptor sets owned by this frame slot only (avoids VUID-vkUpdateDescriptorSets-dstSet-00314).
+        int slotBase = slot * MaxTextures;
         var writes = stackalloc VkWriteDescriptorSet[2];
         for (int t = 0; t < MaxTextures; t++)
         {
             ulong view = _vkImageViews[t] != 0 ? _vkImageViews[t] : _vkImageViews[0];
             if (view == 0) continue;
+            ulong dstSet = _vkTexDescSets[slotBase + t];
             var bufInfo = new VkDescriptorBufferInfo { buffer = _vkInstanceBuffers[slot], offset = 0, range = (ulong)sizeof(SpriteInstanceData) * (ulong)_maxInstances };
             var imgInfo = new VkDescriptorImageInfo { sampler = _vkSampler, imageView = view, imageLayout = 5 /* SHADER_READ_ONLY_OPTIMAL */ };
-            writes[0] = new VkWriteDescriptorSet { sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, dstSet = _vkTexDescSets[t], dstBinding = 0, descriptorCount = 1, descriptorType = 7, pBufferInfo = &bufInfo };
-            writes[1] = new VkWriteDescriptorSet { sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, dstSet = _vkTexDescSets[t], dstBinding = 1, descriptorCount = 1, descriptorType = 1, pImageInfo = &imgInfo };
+            writes[0] = new VkWriteDescriptorSet { sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, dstSet = dstSet, dstBinding = 0, descriptorCount = 1, descriptorType = 7, pBufferInfo = &bufInfo };
+            writes[1] = new VkWriteDescriptorSet { sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, dstSet = dstSet, dstBinding = 1, descriptorCount = 1, descriptorType = 1, pImageInfo = &imgInfo };
             _vkUpdateDescriptorSets(_vkDevice, 2, writes, 0, IntPtr.Zero);
         }
 
@@ -575,7 +594,7 @@ public sealed unsafe partial class GpuSpriteRenderer
                     runEnd++;
                 }
 
-                ulong ds = _vkTexDescSets[texIdx];
+                ulong ds = _vkTexDescSets[slotBase + (int)texIdx];
                 _vkCmdBindDescriptorSets(cmd, 0, _vkPipelineLayout, 0, 1, &ds, 0, null);
                 push.BaseInstance = (uint)runStart;
                 _vkCmdPushConstants(cmd, _vkPipelineLayout, 1 /* VERTEX */, 0, (uint)sizeof(SpritePushConstants), &push);
@@ -604,6 +623,22 @@ public sealed unsafe partial class GpuSpriteRenderer
         };
         ThrowVk(_vkQueueSubmit(_vkQueue, 1, &submitInfo, fence), "vkQueueSubmit");
         _vkFrameSlot = (slot + 1) % VkFramesInFlight;
+    }
+
+    private static ulong AlignUp(ulong value, ulong alignment)
+    {
+        ulong mask = alignment - 1;
+        return checked((value + mask) & ~mask);
+    }
+
+    private void WaitPeerVkFences(int currentSlot)
+    {
+        for (int i = 0; i < _vkFences.Length; i++)
+        {
+            if (i == currentSlot || _vkFences[i] == 0) continue;
+            ulong f = _vkFences[i];
+            ThrowVk(_vkWaitForFences(_vkDevice, 1, &f, 1, ulong.MaxValue), "vkWaitForFences(peer)");
+        }
     }
 
     private ulong GetOrCreateVkFramebuffer(IntPtr imageViewHandle, uint width, uint height)

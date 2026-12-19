@@ -29,6 +29,7 @@ public sealed unsafe class World : IDisposable
     }
 
     private int[] _versions;
+    private byte[] _alive;
     private EntityRecord[] _records;
     private readonly Stack<int> _recycledIds = new();
     private int _nextId;
@@ -60,6 +61,7 @@ public sealed unsafe class World : IDisposable
     {
         int cap = Math.Max(1024, initialCapacity);
         _versions = new int[cap];
+        _alive = new byte[cap];
         _records = new EntityRecord[cap];
         _builderScratchCap = 4096;
         _builderScratch = (byte*)NativeMemory.Alloc((nuint)_builderScratchCap);
@@ -81,6 +83,7 @@ public sealed unsafe class World : IDisposable
         }
 
         int version = _versions[id];
+        _alive[id] = 1;
         _activeEntityCount++;
         _records[id] = new EntityRecord { Table = null, Row = -1 };
         return new Entity(id, version);
@@ -163,9 +166,9 @@ public sealed unsafe class World : IDisposable
 
         int typeId = ComponentType<T>.Id;
         int size = sizeof(T);
-        if (_builderScratchOffset + size > _builderScratchCap)
+        if (checked(_builderScratchOffset + size) > _builderScratchCap)
         {
-            _builderScratchCap = Math.Max(_builderScratchCap * 2, _builderScratchOffset + size);
+            _builderScratchCap = checked(Math.Max(_builderScratchCap * 2, _builderScratchOffset + size));
             _builderScratch = (byte*)NativeMemory.Realloc(_builderScratch, (nuint)_builderScratchCap);
         }
 
@@ -243,6 +246,7 @@ public sealed unsafe class World : IDisposable
         }
 
         _versions[entity.Id]++;
+        _alive[entity.Id] = 0;
         _recycledIds.Push(entity.Id);
         _activeEntityCount--;
     }
@@ -251,7 +255,7 @@ public sealed unsafe class World : IDisposable
     public bool IsAlive(Entity entity)
     {
         if (_disposed) return false;
-        return (uint)entity.Id < (uint)_versions.Length && _versions[entity.Id] == entity.Version;
+        return (uint)entity.Id < (uint)_nextId && _alive[entity.Id] != 0 && _versions[entity.Id] == entity.Version;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -653,13 +657,17 @@ public sealed unsafe class World : IDisposable
 
         int newCap = Math.Max(_versions.Length * 2, required);
         Array.Resize(ref _versions, newCap);
+        Array.Resize(ref _alive, newCap);
         Array.Resize(ref _records, newCap);
     }
+
+    ~World() => Dispose();
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
+        GC.SuppressFinalize(this);
 
         _scheduler.Dispose();
 

@@ -240,6 +240,7 @@ public sealed class AssetServer : IDisposable
             SamplerDesc sampler = default;
             bool shouldRequeue = false;
             uint newVersion = 0;
+            uint generation = 0;
 
             lock (_gate)
             {
@@ -259,6 +260,7 @@ public sealed class AssetServer : IDisposable
                     path = rec.Path;
                     kind = rec.Kind;
                     sampler = rec.Sampler;
+                    generation = rec.Generation;
                 }
             }
 
@@ -283,7 +285,7 @@ public sealed class AssetServer : IDisposable
                 lock (_gate)
                 {
                     var rec = _records[slot];
-                    if (rec.Path != path)
+                    if (rec.Generation != generation || rec.Path != path)
                     {
                         if (newAsset is IDisposable d) d.Dispose();
                         continue;
@@ -301,9 +303,9 @@ public sealed class AssetServer : IDisposable
                 reloaded++;
                 AssetReloaded?.Invoke(path, kind, newVersion);
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
-                // File still locked by editor/writer — retry next frame
+                // File still locked or partially written — retry next frame
                 _pendingReloadSlots.Enqueue(slot);
             }
         }
