@@ -641,7 +641,14 @@ public sealed unsafe class MetalGameBackend : IDisposable
         {
             if (encoder != IntPtr.Zero)
             {
-                runtime.EndEncoding(encoder);
+                try
+                {
+                    runtime.EndEncoding(encoder);
+                }
+                catch
+                {
+                    // Preserve original exception while still releasing encoder and command buffer.
+                }
                 runtime.ReleaseObject(encoder);
             }
             runtime.ReleaseObject(cmdBuf);
@@ -685,7 +692,14 @@ public sealed unsafe class MetalGameBackend : IDisposable
         {
             if (encoder != IntPtr.Zero)
             {
-                runtime.EndEncoding(encoder);
+                try
+                {
+                    runtime.EndEncoding(encoder);
+                }
+                catch
+                {
+                    // Preserve original exception while still releasing encoder and command buffer.
+                }
                 runtime.ReleaseObject(encoder);
             }
             runtime.ReleaseObject(cmdBuf);
