@@ -2,6 +2,15 @@
 
 All notable changes to `Glacier.Game` are documented in this file.
 
+## [2.1.0] - 2026-12-21
+
+- **Apple Silicon Metal 4 Backend:** Added `MetalGameBackend.cs` with MSL particle physics kernels (`simulate_particles_2d`, `simulate_particles_bounded_2d`), wired into `GpuGameBridge.cs`, with `MetalGameBackendTests.cs`.
+- **NuGet Dependency Bumps:** `Glacier.Gpu` `2.0.0 -> 2.1.0`, `Glacier.Graphics` `2.0.0 -> 2.1.0`, `Glacier.Polaris` `1.2.7 -> 1.2.11`, `Glacier.Tensor` `2.0.0 -> 2.1.0`.
+- **Verified Apple M6 Benchmarks** (`MTLGPUFamilyApple11`, `macOS 27.3.0`, `.NET 10.0.16`, Release, `N=262144`, `DOTNET_GCHeapHardLimit=0x200000000`):
+  - `simulate_particles_2d_resident` (zero-copy resident `MTLBuffer`): `1,736.6 M particles/s` (median `0.1510 ms`).
+  - `simulate_particles_2d_span` (includes span copy into/out of UMA): `599.46 M particles/s` (median `0.4373 ms`).
+  - `simulate_particles_bounded_2d` (includes span copy into/out of UMA): `608.29 M particles/s` (median `0.4309 ms`).
+
 ## [2.0.1]
 
 - Updated upstream `Glacier.Gpu`, `Glacier.Graphics`, and `Glacier.Tensor` NuGet dependencies to `2.0.0`.
