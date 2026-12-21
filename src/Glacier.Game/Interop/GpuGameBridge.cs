@@ -17,12 +17,13 @@ public enum GpuComputeTarget
     CpuSimd = 1,
     Cuda = 2,
     Hip = 3,
-    Vulkan = 4
+    Vulkan = 4,
+    Metal = 5
 }
 
 /// <summary>
 /// Real multi-backend compute bridge over <c>Glacier.Gpu</c> (NVIDIA CUDA SASS/PTX, AMD ROCm/HIP COv5 HSACO,
-/// and Vulkan 1.2 SPIR-V) with explicit <see cref="GpuComputeTarget"/> enforcement and honest hardware reporting.
+/// Apple Silicon Metal 3/4 MSL, and Vulkan 1.2 SPIR-V) with explicit <see cref="GpuComputeTarget"/> enforcement and honest hardware reporting.
 /// </summary>
 public sealed unsafe class GpuGameBridge : IDisposable
 {
@@ -49,6 +50,9 @@ public sealed unsafe class GpuGameBridge : IDisposable
     // Vulkan state
     private VulkanEngine? _vkEngine;
     private VulkanComputePipeline? _vkPipeline;
+
+    // Metal state (macOS Apple Silicon UMA)
+    private MetalGameBackend? _metalBackend;
 
     private bool _disposed;
 
@@ -87,6 +91,13 @@ public sealed unsafe class GpuGameBridge : IDisposable
                 _activeTarget = GpuComputeTarget.Vulkan;
                 _isGpuAccelerated = true;
                 _backendName = $"Vulkan Compute ({_vkEngine!.DeviceInfo.DeviceName})";
+                break;
+
+            case GpuComputeTarget.Metal:
+                InitializeMetal(deviceOrdinal);
+                _activeTarget = GpuComputeTarget.Metal;
+                _isGpuAccelerated = true;
+                _backendName = $"Apple Metal ({_metalBackend!.DeviceName})";
                 break;
 
             case GpuComputeTarget.Auto:
@@ -136,6 +147,21 @@ public sealed unsafe class GpuGameBridge : IDisposable
             catch (Exception ex)
             {
                 Trace.TraceWarning($"[GpuGameBridge] HIP unavailable under Auto: {ex.Message}");
+            }
+        }
+
+        if (OperatingSystem.IsMacOS() && MetalGameBackend.IsAvailable())
+        {
+            try
+            {
+                InitializeMetal(deviceOrdinal);
+                resolved = GpuComputeTarget.Metal;
+                name = $"Apple Metal ({_metalBackend!.DeviceName})";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"[GpuGameBridge] Metal unavailable under Auto: {ex.Message}");
             }
         }
 
@@ -196,6 +222,15 @@ public sealed unsafe class GpuGameBridge : IDisposable
         _vkPipeline = _vkEngine.CreateComputePipeline(spv, storageBufferCount: 2, pushConstantBytes: 16, entryPoint: "main");
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void InitializeMetal(int deviceOrdinal)
+    {
+        if (!OperatingSystem.IsMacOS())
+            throw new PlatformNotSupportedException("Apple Metal backend is only supported on macOS.");
+
+        _metalBackend = new MetalGameBackend(deviceOrdinal);
+    }
+
     /// <summary>
     /// Simulates particles on the active compute backend (GPU VRAM/UMA or CPU SIMD).
     /// </summary>
@@ -225,6 +260,10 @@ public sealed unsafe class GpuGameBridge : IDisposable
 
             case GpuComputeTarget.Vulkan:
                 SimulateParticlesVulkan(positions, velocities, dt, damping, gravityY);
+                break;
+
+            case GpuComputeTarget.Metal:
+                SimulateParticlesMetal(positions, velocities, dt, damping, gravityY);
                 break;
 
             default:
@@ -367,6 +406,12 @@ public sealed unsafe class GpuGameBridge : IDisposable
         bufVel.Download(MemoryMarshal.Cast<Velocity2D, float>(velocities));
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void SimulateParticlesMetal(Span<Position2D> positions, Span<Velocity2D> velocities, float dt, float damping, float gravityY)
+    {
+        _metalBackend!.SimulateParticles(positions, velocities, dt, damping, gravityY);
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct VulkanSimPush
     {
@@ -446,5 +491,8 @@ public sealed unsafe class GpuGameBridge : IDisposable
         _vkPipeline = null;
         _vkEngine?.Dispose();
         _vkEngine = null;
+
+        _metalBackend?.Dispose();
+        _metalBackend = null;
     }
 }
