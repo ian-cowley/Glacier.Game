@@ -16,8 +16,9 @@
 
     <!-- NuGet Package Properties -->
     <PackageId>Glacier.Game</PackageId>
-    <Version>2.0.1</Version>
-    <PackageReleaseNotes>v2.0.0: GPU-driven D3D12/Vulkan GpuSpriteRenderer, parallel ECS DAG scheduler with change detection and EntityCommandBuffer, DynamicBvh2D/3D + XPBD + CCD physics, Glacier.Gpu CUDA/HIP/Vulkan/D3D12 compute bridge, 3D PBR/lighting, lock-free spatial AudioMixer, animation, tilemaps, and AssetServer hot-reload.</PackageReleaseNotes>
+    <Version>2.1.0</Version>
+    <PackageReleaseNotes>v2.1.0: Added bare-metal Apple Silicon Metal 4 backend and MSL game physics kernels (simulate_particles_2d, simulate_particles_bounded_2d); aligned Glacier.Gpu 2.1.0, Glacier.Graphics 2.1.0, Glacier.Polaris 1.2.11, and Glacier.Tensor 2.1.0 dependencies.
+v2.0.0: GPU-driven D3D12/Vulkan GpuSpriteRenderer, parallel ECS DAG scheduler with change detection and EntityCommandBuffer, DynamicBvh2D/3D + XPBD + CCD physics, Glacier.Gpu CUDA/HIP/Vulkan/D3D12 compute bridge, 3D PBR/lighting, lock-free spatial AudioMixer, animation, tilemaps, and AssetServer hot-reload.</PackageReleaseNotes>
     <Authors>Ian Cowley</Authors>
     <Company>Glacier High-Performance Ecosystem</Company>
     <Description>High-performance data-oriented Entity Component System (ECS) 2D/3D game engine for .NET 10 with AVX-512 physics, Glacier.Desktop native zero-allocation loop, Glacier.Graphics software/GPU rasterization, Direct3D 12 / Vulkan swapchains, and sub-3ms WASAPI audio.</Description>
