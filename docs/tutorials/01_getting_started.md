@@ -1,6 +1,6 @@
 # Tutorial: Getting Started with Glacier.Game
 
-This tutorial walks through building `Glacier.Game` (`v2.0.1` with `Glacier.Desktop 2.0.0`, `Glacier.Gpu 2.0.0`, `Glacier.Graphics 2.0.0`, and `Glacier.Tensor 2.0.0`), running the particle/collision sample in headless or interactive mode, and stepping an ECS physics simulation.
+This tutorial walks through building `Glacier.Game` (`v2.1.0` with `Glacier.Desktop 2.0.0`, `Glacier.Gpu 2.1.0`, `Glacier.Graphics 2.1.0`, and `Glacier.Tensor 2.1.0`), running the particle/collision sample in headless or interactive mode, and stepping an ECS physics simulation.
 
 ## Prerequisites
 
@@ -60,7 +60,7 @@ for (int frame = 0; frame < 120; frame++)
 
 ## Step 4: Next Stops
 
-- Read [Tutorial 02: Glacier.Game v2.0.0 Deep Dive](02_v2_deep_dive.md) for parallel ECS DAG scheduling, `DynamicBvh2D`/`XpbdSolver2D` physics, `GpuSpriteRenderer`, lock-free `AudioMixer`, and `GpuGameBridge` VRAM RL pipelines.
+- Read [Tutorial 02: Glacier.Game v2.1.0 Deep Dive](02_v2_deep_dive.md) for parallel ECS DAG scheduling, `DynamicBvh2D`/`XpbdSolver2D` physics, `GpuSpriteRenderer`, lock-free `AudioMixer`, and `GpuGameBridge` VRAM / Shared-UMA RL pipelines.
 - Read [`docs/manual.md`](../manual.md) for `SystemScheduler`, `EntityCommandBuffer`, `DynamicBvh2D`/`3D`, `XpbdSolver2D`/`3D`, `GpuSpriteRenderer`, `AudioMixer`, and `PolarisExtensions` / `TensorExtensions` / `GpuGameBridge`.
 - Read [`docs/architecture.md`](../architecture.md) for 64-byte aligned 256-bit archetype layouts, spatial grid broadphase hashing, and GPU compute/render pipelines.
-- Read [`docs/benchmarks.md`](../benchmarks.md) for `v2.0` Release workstation measurements across AVX-512, CUDA, HIP, and Vulkan.
+- Read [`docs/benchmarks.md`](../benchmarks.md) for `v2.1.0` Release measurements across AVX-512, CUDA, HIP, Vulkan, and Apple Silicon Metal 4.

@@ -1,13 +1,9 @@
-# Glacier.Game Benchmarks
+# Glacier.Game Benchmarks (`v2.1.0`)
 
-## Test Environment
+## Test Environments
 
-- **CPU**: AMD Ryzen AI 9 HX 370 (12C/24T Zen 5, AVX-512)
-- **Discrete GPU**: NVIDIA GeForce RTX 4060 Laptop GPU (8 GB VRAM)
-- **Integrated GPU**: AMD Radeon 890M Graphics (RDNA 3.5)
-- **RAM**: 31 GB
-- **OS**: Windows 11 (`10.0.26300.0`)
-- **Runtime**: `.NET 10.0.16` (`.NET SDK 11.0.100`, Release x64)
+- **Windows 11 Workstation**: AMD Ryzen AI 9 HX 370 (12C/24T Zen 5, AVX-512), NVIDIA GeForce RTX 4060 Laptop GPU (8 GB VRAM), AMD Radeon 890M Graphics (RDNA 3.5), 31 GB RAM, Windows 11 (`10.0.26300.0`), `.NET 10.0.16` (`.NET SDK 11.0.100`, Release x64).
+- **Apple Silicon M6 Mac Mini**: Apple M6 (12 cores: 2 Super + 4 Performance + 6 Efficiency, `AdvSimd.Arm64`), 12-core Apple M6 GPU (`MTLGPUFamilyApple11`, `SupportsMetal4=True`), `32 GiB` Unified Memory (`MTLResourceStorageModeShared`), `macOS 27.3.0` (`Arm64`), `.NET 10.0.16` (Release Arm64).
 
 ## Reproduction Command
 
@@ -32,7 +28,17 @@ For full microbenchmark statistics and memory allocations, omit `--standalone` t
 | `GpuGameBridge` AMD ROCm/HIP (Radeon 890M, COv5 zero-copy) | 100,000 particles | 50 | `824.09 ms` | `16.482 ms` | `6.07M particles/sec` |
 | `GpuGameBridge` Vulkan Compute (RTX 4060 SPIR-V, w/ staging) | 100,000 particles | 50 | `2102.00 ms` | `42.040 ms` | `2.38M particles/sec` |
 
-> **Host-Round-Trip vs. Device-Resident Note:** For 100k particles over 50 iterations, PCIe/staging copies dominate `GpuGameBridge.SimulateParticles(Span<Position2D>, Span<Velocity2D>)`. Keep state resident in VRAM via `SimulateParticlesResident` + `PackDeviceObservations` + `ApplyDeviceActions` (`DeviceResidentTensor<float>`) for multi-step RL rollouts.
+> **Host-Round-Trip vs. Device-Resident Note:** For 100k particles over 50 iterations, PCIe/staging copies dominate `GpuGameBridge.SimulateParticles(Span<Position2D>, Span<Velocity2D>)`. Keep state resident in VRAM or Apple Silicon Shared UMA via `SimulateParticlesResident` + `PackDeviceObservations` + `ApplyDeviceActions` (`DeviceResidentTensor<float>`) for multi-step RL rollouts.
+
+## Apple Silicon M6 Metal 4 Particle Compute (`GpuGameBridge` / `MetalGameBackend`, `v2.1.0`)
+
+Measured on Apple M6 Mac Mini (`MTLGPUFamilyApple11`, `32 GiB` Unified Memory, `macOS 27.3.0`, `.NET 10.0.16` Release Arm64) at `N = 262,144` particles:
+
+| Benchmark | Workload Size | Warmup / Iters | Median | Mean | p95 | Throughput | Notes |
+| :--- | :---: | :---: | ---: | ---: | ---: | ---: | :--- |
+| `simulate_particles_2d_resident` | `262,144` particles | 5 / 30 | **`0.158 ms`** (`0.1583 ms`) | `0.1591 ms` | `0.1870 ms` | **`1,655.47 M particles/s`** | Zero-copy resident `MTLBuffer` |
+| `simulate_particles_bounded_2d` | `262,144` particles | 5 / 30 | `0.573 ms` (`0.5725 ms`) | `0.5930 ms` | `0.6282 ms` | **`457.89 M particles/s`** | Includes span copy into/out of UMA |
+| `simulate_particles_2d_span` | `262,144` particles | 5 / 30 | `0.590 ms` (`0.5896 ms`) | `0.5973 ms` | `0.6709 ms` | **`444.61 M particles/s`** | Includes span copy into/out of UMA |
 
 ## Raw Command Output
 

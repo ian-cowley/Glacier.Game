@@ -1,6 +1,6 @@
-# Tutorial 02: Glacier.Game v2.0.0 Deep Dive
+# Tutorial 02: Glacier.Game v2.1.0 Deep Dive
 
-`Glacier.Game` `v2.0.1` replaces sequential simulation loops and untextured CPU quads with a parallel ECS DAG, BVH/CCD/XPBD physics, instanced Direct3D 12 and Vulkan sprites, a lock-free audio mixer, and VRAM-resident compute bridges. No third-party native wrappers sit between your C# code and the hardware—when something stalls, you own the exact line of code that caused it.
+`Glacier.Game` `v2.1.0` replaces sequential simulation loops and untextured CPU quads with a parallel ECS DAG, BVH/CCD/XPBD physics, instanced Direct3D 12 and Vulkan sprites, a lock-free audio mixer, and VRAM / Shared-UMA resident compute bridges. No third-party native wrappers sit between your C# code and the hardware—when something stalls, you own the exact line of code that caused it.
 
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': { 'background': '#0f1014', 'primaryColor': '#181a20', 'primaryTextColor': '#e2e8f0', 'primaryBorderColor': '#06b6d4', 'lineColor': '#06b6d4', 'secondaryColor': '#181a20', 'tertiaryColor': '#0f1014' }}}%%
@@ -10,7 +10,7 @@ flowchart LR
     DAG --> AUDIO["AudioMixer + SpatialAudioSystem (SPSC Ring)"]
     ECS --> RENDER["GpuSpriteRenderer (D3D12 DXIL / Vulkan SPIR-V)"]
     ECS --> CPU["GlacierGraphicsGameRenderer (CPU UV Fallback)"]
-    ECS --> GPU["GpuGameBridge (CUDA / HIP / Vulkan / CPU SIMD)"]
+    ECS --> GPU["GpuGameBridge (CUDA / HIP / Vulkan / Metal 4 / CPU SIMD)"]
 ```
 
 ---
