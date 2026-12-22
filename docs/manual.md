@@ -1,6 +1,6 @@
-# Glacier.Game User Manual (`v2.0.1`)
+# Glacier.Game User Manual (`v2.1.0`)
 
-`Glacier.Game` is a Native AOT-compatible 2D/3D game engine built on an archetype Structure-of-Arrays (SoA) ECS, parallel DAG scheduler, SAH BVH / CCD / XPBD physics, `Glacier.Desktop 2.0.0` windowing and `IGpuSwapchain` presentation, `Glacier.Graphics 2.0.0` rendering, `Glacier.Tensor 2.0.0` interop, and `Glacier.Gpu 2.0.0` multi-vendor compute.
+`Glacier.Game` is a Native AOT-compatible 2D/3D game engine built on an archetype Structure-of-Arrays (SoA) ECS, parallel DAG scheduler, SAH BVH / CCD / XPBD physics, `Glacier.Desktop 2.0.0` windowing and `IGpuSwapchain` presentation, `Glacier.Graphics 2.1.0` rendering, `Glacier.Tensor 2.1.0` interop, and `Glacier.Gpu 2.1.0` multi-vendor compute.
 
 ## 1. Engine Lifecycle (`GameEngine`)
 
@@ -141,7 +141,7 @@ engine.AddSystem(new CollisionSystem(
 - Use `ContinuousCollision2D` for swept-TOI checks and `XpbdSolver2D` / `XpbdSolver3D` for compliance-based constraints.
 - Call `PhysicsKernels.IntegrateEuler(...)` and `CollisionKernels.CheckCollisionsAvx512(...)` directly on `Span<float>` arrays in custom loops.
 
-## 4. `Glacier.Polaris`, `Glacier.Tensor 2.0.0` & `Glacier.Gpu 2.0.0` Interop
+## 4. `Glacier.Polaris`, `Glacier.Tensor 2.1.0` & `Glacier.Gpu 2.1.0` Interop
 
 ### Exporting/Importing State to DataFrames
 
@@ -156,7 +156,7 @@ world.ImportFromDataFrame(df);
 
 ### RL Observation, Action Tensors & `GpuGameBridge`
 
-`TensorExtensions` and `GpuGameBridge` connect ECS simulations to `Glacier.Tensor 2.0.0` and `Glacier.Gpu 2.0.0` (`Auto`, `CpuSimd`, `Cuda`, `Hip`, `Vulkan`), including device-resident `DeviceResidentTensor<float>` pipelines (`SimulateParticlesResident`, `PackDeviceObservations`, `ApplyDeviceActions`):
+`TensorExtensions` and `GpuGameBridge` connect ECS simulations to `Glacier.Tensor 2.1.0` and `Glacier.Gpu 2.1.0` (`Auto`, `CpuSimd`, `Cuda`, `Hip`, `Vulkan`, `Metal`), including device-resident `DeviceResidentTensor<float>` and zero-copy Apple Metal `MTLBuffer` pipelines (`SimulateParticlesResident`, `PackDeviceObservations`, `ApplyDeviceActions`):
 
 ```csharp
 using Glacier.Game.Interop;
@@ -170,7 +170,7 @@ world.ApplyActionTensor(entitiesSpan, actionsTensor);
 
 ## 5. GPU Rendering, Spatial Audio, Animation, Tilemaps & Assets
 
-- **GPU-Driven Instanced Sprites (`GpuSpriteRenderer`)**: Enable `UseGpuSpriteRenderer = true` in `WindowConfig` (or instantiate `new GpuSpriteRenderer(gpuSwapchain)`) to draw instanced quads on Direct3D 12 (DXIL) or Vulkan (SPIR-V) via `IGpuSwapchain`; `GlacierGraphicsGameRenderer` provides CPU scanline UV sampling over `Glacier.Graphics 2.0.0` (`Texture2D`, `SpriteBatch`, `Mesh3D`).
+- **GPU-Driven Instanced Sprites (`GpuSpriteRenderer`)**: Enable `UseGpuSpriteRenderer = true` in `WindowConfig` (or instantiate `new GpuSpriteRenderer(gpuSwapchain)`) to draw instanced quads on Direct3D 12 (DXIL) or Vulkan (SPIR-V) via `IGpuSwapchain`; `GlacierGraphicsGameRenderer` provides CPU scanline UV sampling over `Glacier.Graphics 2.1.0` (`Texture2D`, `SpriteBatch`, `Mesh3D`).
 - **Audio, Animation & Tilemaps**: Load WAVs via `WavDecoder`, mix 32+ voices in real time with SIMD `AudioMixer` + 2D/3D `SpatialAudioSystem`, animate sprite sheets/skeletons via `SpriteSheetAtlas`, `SpriteAnimatorSystem`, and `Skeleton2D`/`Skeleton3D`, and build greedy-merged colliders from `TilemapChunk`.
 
 ## 6. Building & Running Benchmarks
