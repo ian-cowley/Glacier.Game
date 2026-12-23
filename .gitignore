@@ -22,6 +22,7 @@ id_rsa*
 id_ed25519*
 credentials*.json
 secrets*.json
+build_kernels.local.json
 
 # IDE and editor folders
 .vs/
