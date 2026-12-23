@@ -1,0 +1,5 @@
+# 50_delivery_truck.sculta (Box delivery truck)
+cab = box(1.8, 2.0, 1.85, z0=0.45, at=(2.1, 0, 0)) | mat("tr_cab", color=(0.94,0.94,0.92), metallic=0.15, roughness=0.38)
+cargo = box(4.2, 2.15, 2.35, z0=0.55, at=(-0.95, 0, 0)) | mat("facade_tint", color=(0.88,0.88,0.86), metallic=0.12, roughness=0.48)
+glass = box(0.4, 1.82, 0.72, z0=1.42, at=(2.85, 0, 0)) | mat("tr_glass", color=(0.08,0.14,0.20), metallic=0.5, roughness=0.12)
+tires = union([cyl(0.42,0.30,segs=14,axis=y,at=p) for p in [(-1.85,-0.98,0.42),(-1.85,0.98,0.42),(1.95,-0.98,0.42),(1.95,0.98,0.42)]]) | mat("tr_tire", color=(0.12,0.12,0.13), metallic=0.0, roughness=0.82)

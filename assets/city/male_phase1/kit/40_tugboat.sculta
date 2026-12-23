@@ -1,0 +1,6 @@
+# 40_tugboat.sculta (Harbour tugboat)
+_hp = [(-5.8,-2.2),(-3.5,-2.7),(3.0,-2.7),(5.5,-1.5),(6.2,0.0),(5.5,1.5),(3.0,2.7),(-3.5,2.7),(-5.8,2.2)]
+hull = extrude2d(_hp, 0.0, 1.55) | mat("tug_red", color=(0.74,0.18,0.14), metallic=0.15, roughness=0.45)
+wheelhouse = box(4.4, 3.2, 2.3, z0=1.5, at=(0.5, 0, 0)) | mat("tug_white", color=(0.94,0.93,0.90), metallic=0.05, roughness=0.42)
+funnel = cyl(0.65, 2.2, segs=12, z0=3.5, at=(-1.2, 0, 0)) | mat("tug_yellow", color=(0.94,0.72,0.18), metallic=0.15, roughness=0.40)
+glass = box(4.5, 3.3, 0.72, z0=2.8, at=(0.5, 0, 0)) | mat("tug_glass", color=(0.08,0.16,0.24), metallic=0.5, roughness=0.12)

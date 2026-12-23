@@ -1,0 +1,7 @@
+# 53_double_palm.sculta (Twin leaning coconut palms)
+_t1 = [(0,0,0),(0.1,0.0,1.8),(0.35,0.05,3.8),(0.68,0.1,5.8),(0.95,0.12,7.6)]
+_t2 = [(-0.2,0,0),(-0.35,-0.05,1.5),(-0.65,-0.12,3.4),(-0.92,-0.18,5.4),(-1.12,-0.22,6.6)]
+trunk = (tube(_t1, r=0.19) | add(tube(_t2, r=0.17))) | mat("p53_bark", color=(0.45,0.35,0.25), metallic=0.0, roughness=0.88)
+def fb1(a,p,l=2.9) = ((box(l*0.48,0.58,0.09) | rot(0,-12,0) | move(l*0.24,0,0.12)) | add(box(l*0.48,0.38,0.08) | rot(0,18,0) | move(l*0.66,0,0.10))) | rot(0,p,a) | move(0.95,0.12,7.55)
+def fb2(a,p,l=2.5) = ((box(l*0.48,0.52,0.09) | rot(0,-12,0) | move(l*0.24,0,0.10)) | add(box(l*0.48,0.34,0.08) | rot(0,18,0) | move(l*0.66,0,0.08))) | rot(0,p,a) | move(-1.12,-0.22,6.55)
+fronds = union([fb1(i*60,8,2.9) for i in range(6)] + [fb2(i*72+18,10,2.5) for i in range(5)]) | mat("p53_frond", color=(0.18,0.50,0.20), metallic=0.0, roughness=0.62)

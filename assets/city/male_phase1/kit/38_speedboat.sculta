@@ -1,0 +1,6 @@
+# 38_speedboat.sculta (Maldives island transfer speedboat)
+_hp = [(-4.2,-1.15),(-2.0,-1.35),(2.2,-1.25),(4.5,0.0),(2.2,1.25),(-2.0,1.35),(-4.2,1.15)]
+hull = extrude2d(_hp, 0.0, 0.85) | mat("sb_white", color=(0.95,0.96,0.97), metallic=0.12, roughness=0.25)
+stripe = extrude2d(_hp, 0.42, 0.65) | scale(1.015,1.02,1.0) | mat("sb_teal", color=(0.08,0.62,0.66), metallic=0.15, roughness=0.28)
+cabin = box(3.2, 1.9, 0.85, z0=0.82, at=(-0.4, 0, 0)) | mat("sb_glass", color=(0.09,0.18,0.26), metallic=0.55, roughness=0.10)
+canopy = box(3.6, 2.05, 0.14, z0=1.65, at=(-0.55, 0, 0)) | mat("sb_roof", color=(0.95,0.95,0.93), metallic=0.05, roughness=0.35)

@@ -1,0 +1,1090 @@
+[
+  {
+    "id": 0,
+    "name": "00_res_balcony_4f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 54348,
+    "bbox": [
+      8.46,
+      8.46,
+      13.6
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 1,
+    "name": "01_res_balcony_5f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 68144,
+    "bbox": [
+      8.46,
+      8.46,
+      16.45
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 2,
+    "name": "02_res_balcony_6f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 81768,
+    "bbox": [
+      8.96,
+      8.97,
+      19.3
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 3,
+    "name": "03_res_balcony_7f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 95936,
+    "bbox": [
+      9.46,
+      8.96,
+      22.15
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 4,
+    "name": "04_res_setback_5f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 51272,
+    "bbox": [
+      8.46,
+      8.46,
+      16.45
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 5,
+    "name": "05_res_setback_6f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 63128,
+    "bbox": [
+      8.96,
+      8.96,
+      19.3
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 6,
+    "name": "06_res_setback_8f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 106492,
+    "bbox": [
+      9.96,
+      9.46,
+      25.0
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 7,
+    "name": "07_res_setback_9f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 139460,
+    "bbox": [
+      10.46,
+      9.96,
+      27.85
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 8,
+    "name": "08_res_louver_5f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 82028,
+    "bbox": [
+      7.96,
+      8.52,
+      16.45
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 9,
+    "name": "09_res_louver_6f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 99736,
+    "bbox": [
+      8.46,
+      9.02,
+      19.3
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 10,
+    "name": "10_res_louver_8f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 135096,
+    "bbox": [
+      9.46,
+      9.52,
+      25.0
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 11,
+    "name": "11_res_louver_10f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 221000,
+    "bbox": [
+      10.96,
+      10.02,
+      30.7
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 12,
+    "name": "12_res_bay_4f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 51876,
+    "bbox": [
+      6.66,
+      8.73,
+      13.6
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 13,
+    "name": "13_res_bay_5f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 65768,
+    "bbox": [
+      6.96,
+      8.93,
+      16.45
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 14,
+    "name": "14_res_bay_6f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 79604,
+    "bbox": [
+      7.46,
+      9.23,
+      19.3
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 15,
+    "name": "15_res_bay_7f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 93568,
+    "bbox": [
+      8.26,
+      9.53,
+      22.15
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 16,
+    "name": "16_comm_awning_arcade",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 27936,
+    "bbox": [
+      10.3,
+      9.8,
+      15.01
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 17,
+    "name": "17_comm_cafe_corner",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 25248,
+    "bbox": [
+      9.8,
+      10.3,
+      11.91
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 18,
+    "name": "18_comm_boutique_hotel",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 33204,
+    "bbox": [
+      11.3,
+      10.8,
+      21.21
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 19,
+    "name": "19_comm_harbour_mart",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 27916,
+    "bbox": [
+      10.8,
+      10.3,
+      15.01
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 20,
+    "name": "20_comm_office_glass_6f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 21476,
+    "bbox": [
+      11.3,
+      10.3,
+      20.05
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 21,
+    "name": "21_comm_office_glass_8f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 26924,
+    "bbox": [
+      12.3,
+      10.8,
+      26.25
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 22,
+    "name": "22_comm_bank_tower_9f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 29676,
+    "bbox": [
+      11.8,
+      11.3,
+      29.35
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 23,
+    "name": "23_comm_hotel_glass_7f",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 24228,
+    "bbox": [
+      12.8,
+      9.8,
+      23.15
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 24,
+    "name": "24_comm_fish_market",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 5688,
+    "bbox": [
+      14.6,
+      10.6,
+      6.55
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 25,
+    "name": "25_comm_port_warehouse",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 5676,
+    "bbox": [
+      15.6,
+      11.6,
+      9.5
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 26,
+    "name": "26_comm_pier_kiosk",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 9080,
+    "bbox": [
+      7.3,
+      7.3,
+      4.13
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 27,
+    "name": "27_comm_dive_shop",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 9084,
+    "bbox": [
+      8.8,
+      8.1,
+      4.13
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 28,
+    "name": "28_landmark_mosque",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 96672,
+    "bbox": [
+      24.0,
+      24.0,
+      31.6
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 29,
+    "name": "29_landmark_ministry_tower",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 46444,
+    "bbox": [
+      20.0,
+      16.0,
+      48.02
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 30,
+    "name": "30_landmark_harbour_control",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 20148,
+    "bbox": [
+      11.08,
+      11.08,
+      23.36
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 31,
+    "name": "31_landmark_lighthouse",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 21932,
+    "bbox": [
+      6.8,
+      6.8,
+      21.7
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 32,
+    "name": "32_landmark_pavilion",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 23776,
+    "bbox": [
+      14.0,
+      14.0,
+      12.1
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 33,
+    "name": "33_landmark_footbridge",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 27560,
+    "bbox": [
+      44.76,
+      4.64,
+      8.02
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 34,
+    "name": "34_dhoni_fishing",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 23580,
+    "bbox": [
+      12.09,
+      3.28,
+      2.85
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 35,
+    "name": "35_dhoni_dive",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 23676,
+    "bbox": [
+      13.9,
+      3.78,
+      3.28
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 36,
+    "name": "36_dhoni_cargo",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 23692,
+    "bbox": [
+      15.7,
+      4.26,
+      3.71
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 37,
+    "name": "37_harbour_ferry",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 15824,
+    "bbox": [
+      15.96,
+      4.48,
+      4.1
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 38,
+    "name": "38_speedboat",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 7384,
+    "bbox": [
+      8.83,
+      2.76,
+      1.79
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 39,
+    "name": "39_liveaboard_yacht",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 8972,
+    "bbox": [
+      21.72,
+      5.92,
+      5.55
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 40,
+    "name": "40_tugboat",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 8164,
+    "bbox": [
+      12.0,
+      5.4,
+      5.7
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 41,
+    "name": "41_container_barge",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 10236,
+    "bbox": [
+      22.0,
+      7.6,
+      6.4
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 42,
+    "name": "42_sailboat",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 7924,
+    "bbox": [
+      11.2,
+      3.2,
+      11.5
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 43,
+    "name": "43_seaplane",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 34680,
+    "bbox": [
+      11.2,
+      16.4,
+      6.4
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 44,
+    "name": "44_motorbike",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 8516,
+    "bbox": [
+      1.96,
+      0.72,
+      1.11
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 45,
+    "name": "45_scooter",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 8072,
+    "bbox": [
+      1.6,
+      0.66,
+      1.14
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 46,
+    "name": "46_compact_car",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 15236,
+    "bbox": [
+      4.0,
+      1.8,
+      1.45
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 47,
+    "name": "47_taxi",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 15932,
+    "bbox": [
+      4.1,
+      1.84,
+      1.59
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 48,
+    "name": "48_minivan",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 12940,
+    "bbox": [
+      4.66,
+      1.98,
+      1.81
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 49,
+    "name": "49_pickup_truck",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 12272,
+    "bbox": [
+      4.8,
+      2.0,
+      1.73
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 50,
+    "name": "50_delivery_truck",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 12780,
+    "bbox": [
+      6.1,
+      2.26,
+      2.89
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 51,
+    "name": "51_city_minibus",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 14624,
+    "bbox": [
+      6.86,
+      2.26,
+      2.66
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 52,
+    "name": "52_coconut_palm",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 70388,
+    "bbox": [
+      6.74,
+      5.98,
+      8.42
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 53,
+    "name": "53_double_palm",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 33924,
+    "bbox": [
+      6.75,
+      4.62,
+      7.74
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 54,
+    "name": "54_banyan_tree",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 27432,
+    "bbox": [
+      7.8,
+      6.3,
+      8.0
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 55,
+    "name": "55_street_lamp",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 16248,
+    "bbox": [
+      1.24,
+      0.48,
+      5.52
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 56,
+    "name": "56_twin_lamp",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 14284,
+    "bbox": [
+      2.58,
+      0.52,
+      5.64
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 57,
+    "name": "57_rooftop_ac_tank",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 13076,
+    "bbox": [
+      2.4,
+      1.4,
+      1.52
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 58,
+    "name": "58_solar_array",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 6180,
+    "bbox": [
+      3.76,
+      1.0,
+      0.81
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 59,
+    "name": "59_satellite_dish",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 7040,
+    "bbox": [
+      1.44,
+      0.95,
+      1.66
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 60,
+    "name": "60_mooring_bollard",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 5564,
+    "bbox": [
+      0.52,
+      0.52,
+      0.72
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 61,
+    "name": "61_cafe_umbrella",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 6080,
+    "bbox": [
+      3.3,
+      3.3,
+      2.67
+    ],
+    "supports_tint": true,
+    "error": ""
+  },
+  {
+    "id": 62,
+    "name": "62_seawall_barrier",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 3524,
+    "bbox": [
+      2.44,
+      0.62,
+      0.72
+    ],
+    "supports_tint": false,
+    "error": ""
+  },
+  {
+    "id": 63,
+    "name": "63_bench_planter",
+    "ok": true,
+    "eval_rc": 0,
+    "lint_rc": 0,
+    "err_count": 0,
+    "wt_ok": true,
+    "glb_bytes": 21256,
+    "bbox": [
+      2.2,
+      1.0,
+      1.34
+    ],
+    "supports_tint": false,
+    "error": ""
+  }
+]

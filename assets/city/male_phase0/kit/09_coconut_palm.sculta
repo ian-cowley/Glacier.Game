@@ -1,0 +1,32 @@
+# 09_coconut_palm.sculta
+# ~8.2 m tall tropical coconut palm (z0 = 0).
+# Smooth gently curved trunk (tube) + coconuts + 10 continuous arched palm fronds.
+
+_trunk_pts = [
+    (0.00, 0.00, 0.00),
+    (0.04, 0.01, 1.40),
+    (0.14, 0.04, 2.90),
+    (0.29, 0.09, 4.50),
+    (0.46, 0.14, 6.10),
+    (0.58, 0.17, 7.65)
+]
+_trunk_base = cone(0.32, 0.23, 0.9, segs=12, z0=0.0)
+_trunk_tube = tube(_trunk_pts, r=0.20)
+trunk = _trunk_base | add(_trunk_tube)
+  | mat("palm_bark", color=(0.46, 0.36, 0.26), metallic=0.0, roughness=0.88)
+
+_nuts = [sphere(0.17, segs=8, at=(0.58 + 0.23 * cos(2 * pi * i / 4), 0.17 + 0.23 * sin(2 * pi * i / 4), 7.40)) for i in range(4)]
+coconuts = union(_nuts)
+  | mat("palm_coconut", color=(0.42, 0.30, 0.14), metallic=0.0, roughness=0.72)
+
+# Continuous arched frond blade: rotate around local origin BEFORE translating to hinge
+def frond_blade(ang_deg, pitch_deg, length=3.1) = (
+    (box(length * 0.44, 0.62, 0.10) | rot(0, -14, 0) | move(length * 0.20, 0, 0.12))
+    | add(box(length * 0.44, 0.48, 0.09) | rot(0, 8, 0) | move(length * 0.56, 0, 0.20))
+    | add(box(length * 0.42, 0.30, 0.08) | rot(0, 26, 0) | move(length * 0.88, 0, -0.02))
+  ) | rot(0, pitch_deg, ang_deg) | move(0.58, 0.17, 7.62)
+
+_f_outer = [frond_blade(i * 60, 8, 3.2) for i in range(6)]
+_f_inner = [frond_blade(i * 90 + 25, -18, 2.55) for i in range(4)]
+fronds = union(_f_outer + _f_inner)
+  | mat("palm_frond_green", color=(0.20, 0.54, 0.22), metallic=0.0, roughness=0.62)

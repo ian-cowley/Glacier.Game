@@ -1,0 +1,5 @@
+# 44_motorbike.sculta (Compact urban motorbike)
+_body = box(1.55, 0.42, 0.52, z0=0.45) | add(box(0.55, 0.72, 0.14, z0=0.98, at=(0.55, 0, 0)))
+body = _body | mat("facade_tint", color=(0.86,0.26,0.22), metallic=0.35, roughness=0.32)
+tires = (cyl(0.30, 0.16, segs=14, axis=y, at=(-0.68,0,0.30)) | add(cyl(0.30, 0.16, segs=14, axis=y, at=(0.68,0,0.30)))) | mat("mb_tire", color=(0.12,0.12,0.13), metallic=0.0, roughness=0.82)
+seat = box(0.85, 0.36, 0.18, z0=0.88, at=(-0.22,0,0)) | mat("mb_seat", color=(0.16,0.16,0.18), metallic=0.0, roughness=0.72)

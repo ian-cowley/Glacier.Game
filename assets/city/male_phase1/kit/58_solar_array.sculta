@@ -1,0 +1,5 @@
+# 58_solar_array.sculta (Rooftop tilted solar panel rack)
+_p1 = box(1.8, 1.05, 0.08) | rot(22, 0, 0) | move(-0.98, 0, 0.58)
+_p2 = box(1.8, 1.05, 0.08) | rot(22, 0, 0) | move( 0.98, 0, 0.58)
+panels = (_p1 | add(_p2)) | mat("sol_blue", color=(0.08,0.18,0.42), metallic=0.72, roughness=0.16)
+frame = union([box(0.10,0.10,0.72,z0=0.0,at=p) for p in [(-1.6,0.38,0),(-0.3,0.38,0),(0.3,0.38,0),(1.6,0.38,0)]]) | mat("sol_frame", color=(0.72,0.75,0.78), metallic=0.80, roughness=0.30)

@@ -1,0 +1,4 @@
+# 59_satellite_dish.sculta (Rooftop satellite dish)
+base = (cyl(0.32,0.12,segs=12,z0=0.0) | add(cyl(0.06,0.95,segs=10,z0=0.10))) | mat("sat_base", color=(0.35,0.38,0.42), metallic=0.75, roughness=0.38)
+_d = (cone(0.15, 0.72, 0.24, segs=18) | rot(48, 0, 0) | move(0, 0.08, 1.05))
+dish = _d | mat("sat_white", color=(0.92,0.92,0.90), metallic=0.25, roughness=0.40)

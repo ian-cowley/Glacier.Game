@@ -1,0 +1,11 @@
+# 33_landmark_footbridge.sculta (Arched harbour pedestrian bridge)
+_span = box(28.0, 4.4, 0.65, z0=4.2)
+_ramp_l = box(9.5, 4.4, 0.6, z0=0.0) | rot(0, -24, 0) | move(-17.8, 0, 2.3)
+_ramp_r = box(9.5, 4.4, 0.6, z0=0.0) | rot(0, 24, 0) | move(17.8, 0, 2.3)
+_piers = [box(1.8, 4.2, 4.6, z0=0.0, at=(x, 0, 0)) for x in [-11.5, 11.5]]
+deck = union([_span, _ramp_l, _ramp_r] + _piers) | mat("br_concrete", color=(0.88, 0.89, 0.88), metallic=0.0, roughness=0.55)
+_arch1 = arc_tube(center=(0, -2.0, 1.5), rx=13.5, rz=6.2, start=0, end=180, r=0.32)
+_arch2 = arc_tube(center=(0,  2.0, 1.5), rx=13.5, rz=6.2, start=0, end=180, r=0.32)
+_rail1 = box(28.0, 0.14, 1.05, z0=4.8, at=(0, -2.1, 0))
+_rail2 = box(28.0, 0.14, 1.05, z0=4.8, at=(0,  2.1, 0))
+steel = union([_arch1, _arch2, _rail1, _rail2]) | mat("br_steel", color=(0.14, 0.48, 0.68), metallic=0.55, roughness=0.30)

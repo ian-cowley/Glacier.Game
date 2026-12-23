@@ -1,0 +1,5 @@
+# 47_taxi.sculta (Island taxi with roof sign)
+body = (box(4.1,1.68,0.56,z0=0.28) | add(box(2.2,1.48,0.58,z0=0.82,at=(-0.2,0,0)))) | mat("taxi_yellow", color=(0.95,0.74,0.16), metallic=0.25, roughness=0.34)
+sign = box(0.38, 0.72, 0.22, z0=1.38, at=(0.0, 0, 0)) | mat("taxi_sign", color=(1.0,0.94,0.72), emissive=(1.0,0.90,0.60), emissive_strength=1.5)
+glass = (box(1.98,1.52,0.44,z0=0.88,at=(-0.2,0,0)) | add(box(2.24,1.30,0.42,z0=0.88,at=(-0.2,0,0)))) | mat("taxi_glass", color=(0.09,0.13,0.18), metallic=0.45, roughness=0.12)
+tires = union([cyl(0.31,0.24,segs=14,axis=y,at=p) for p in [(-1.24,-0.80,0.31),(-1.24,0.80,0.31),(1.24,-0.80,0.31),(1.24,0.80,0.31)]]) | mat("taxi_tire", color=(0.12,0.12,0.13), metallic=0.0, roughness=0.82)

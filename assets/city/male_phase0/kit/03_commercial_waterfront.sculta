@@ -1,0 +1,37 @@
+# 03_commercial_waterfront.sculta
+# 10 x 8 x 14 m waterfront commercial block with ground awning canopy,
+# ribbon glass facade, signage band, and rooftop pergola.
+# Canonical Z-up, centered in XY, resting at z0 = 0.
+
+w = 10.0
+d = 8.0
+
+_body = box(w - 0.2, d - 0.2, 12.1, z0=0.0)
+_cut_rib_pos = [(0, -3.9, 5.5), (0, 3.9, 5.5), (0, -3.9, 8.6), (0, 3.9, 8.6)]
+_cut_shop = box(w - 1.4, 0.6, 3.0, z0=0.1, at=(0, -d/2 + 0.1, 0))
+
+facade = _body | cut(box(w - 1.2, 0.5, 1.85), at=_cut_rib_pos) | cut(_cut_shop)
+  | mat("facade_tint", color=(0.92, 0.80, 0.52), metallic=0.0, roughness=0.64)
+
+_g_rib = [box(w - 1.25, 0.16, 1.8, at=p) for p in [(0, -3.70, 5.5), (0, 3.70, 5.5), (0, -3.70, 8.6), (0, 3.70, 8.6)]]
+_g_shop = box(w - 1.45, 0.16, 2.95, z0=0.12, at=(0, -d/2 + 0.32, 0))
+windows = union(_g_rib + [_g_shop])
+  | mat("comm_glass", color=(0.08, 0.22, 0.30), metallic=0.45, roughness=0.10)
+
+# Rotate awning around local origin first, then seat flush against facade at y = -3.9
+_awning = box(w + 0.2, 2.0, 0.22)
+  | rot(10, 0, 0)
+  | move(0, -d/2 - 0.72, 3.30)
+awning = _awning | mat("comm_teal_awning", color=(0.12, 0.54, 0.58), metallic=0.05, roughness=0.52)
+
+_sign_band = box(w + 0.12, 0.38, 0.92, z0=3.55, at=(0, -d/2 - 0.02, 0))
+signage = _sign_band | mat("comm_sign_coral", color=(0.86, 0.36, 0.28), metallic=0.1, roughness=0.42)
+
+_parapet = box(w + 0.2, d + 0.2, 0.85, z0=12.05)
+  | cut(box(w - 0.65, d - 0.65, 1.0, z0=12.2))
+_p_col_pos = [(-3.4, -2.2, 0), (-3.4, 2.2, 0), (0.0, -2.2, 0), (0.0, 2.2, 0), (3.4, -2.2, 0), (3.4, 2.2, 0)]
+_p_cols = [box(0.28, 0.28, 1.95, z0=12.05, at=p) for p in _p_col_pos]
+_p_beams_y = [box(0.24, 4.9, 0.22, z0=13.85, at=(x, 0, 0)) for x in [-3.4, 0.0, 3.4]]
+_p_slats = [box(7.4, 0.18, 0.14, z0=13.98, at=(0, y, 0)) for y in [-2.1, -1.05, 0.0, 1.05, 2.1]]
+trim = union([_parapet] + _p_cols + _p_beams_y + _p_slats)
+  | mat("comm_white_trim", color=(0.94, 0.94, 0.92), metallic=0.0, roughness=0.55)

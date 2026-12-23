@@ -1,0 +1,2 @@
+# 60_mooring_bollard.sculta (Harbour quay cast-iron bollard)
+bollard = union([cyl(0.26,0.10,segs=12,z0=0.0), cyl(0.16,0.55,segs=12,z0=0.08), cyl(0.22,0.14,segs=12,z0=0.58)]) | mat("bol_iron", color=(0.24,0.26,0.28), metallic=0.78, roughness=0.48)
