@@ -1,0 +1,6 @@
+# 52_coconut_palm.sculta (Single coconut palm)
+_tp = [(0,0,0),(0.04,0.01,1.4),(0.14,0.04,2.9),(0.29,0.09,4.5),(0.46,0.14,6.1),(0.58,0.17,7.65)]
+trunk = (cone(0.32,0.23,0.9,segs=12,z0=0.0) | add(tube(_tp, r=0.20))) | mat("p52_bark", color=(0.46,0.36,0.26), metallic=0.0, roughness=0.88)
+coconuts = union([sphere(0.17,segs=8,at=(0.58+0.23*cos(2*pi*i/4),0.17+0.23*sin(2*pi*i/4),7.40)) for i in range(4)]) | mat("p52_nut", color=(0.42,0.30,0.14), metallic=0.0, roughness=0.72)
+def fb(a,p,l=3.2) = ((box(l*0.44,0.62,0.10) | rot(0,-14,0) | move(l*0.20,0,0.12)) | add(box(l*0.44,0.48,0.09) | rot(0,8,0) | move(l*0.56,0,0.20)) | add(box(l*0.42,0.30,0.08) | rot(0,26,0) | move(l*0.88,0,-0.02))) | rot(0,p,a) | move(0.58,0.17,7.62)
+fronds = union([fb(i*60,8,3.2) for i in range(6)] + [fb(i*90+25,-18,2.55) for i in range(4)]) | mat("p52_frond", color=(0.20,0.54,0.22), metallic=0.0, roughness=0.62)

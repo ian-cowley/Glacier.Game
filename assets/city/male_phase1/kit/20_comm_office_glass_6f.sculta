@@ -1,0 +1,12 @@
+# 20_comm_office_glass_6f.sculta (Commercial curtain-wall 11.0x10.0m, 6F)
+_core = box(10.60, 9.60, 19.30, z0=0.0)
+facade = _core | mat("facade_tint", color=(0.92, 0.81, 0.56), metallic=0.10, roughness=0.45)
+
+_glass = box(10.82, 9.82, 18.10, z0=0.6)
+windows = _glass | mat("c04_curtain_glass", color=(0.08, 0.26, 0.38), metallic=0.62, roughness=0.08)
+
+_bands = [box(11.12, 10.12, 0.32, z0=z) for z in [3.8, 6.9, 10.0, 13.1, 16.2, 19.3]]
+_fins_x = [box(0.18, 10.24, 18.90, z0=0.2, at=(x, 0, 0)) for x in [-3.96, 0.0, 3.96]]
+_crown = box(11.30, 10.30, 0.85, z0=19.20) | cut(box(10.20, 9.20, 1.0, z0=19.40))
+trim = union(_bands + _fins_x + [_crown])
+  | mat("c04_mullion", color=(0.86, 0.88, 0.90), metallic=0.45, roughness=0.32)

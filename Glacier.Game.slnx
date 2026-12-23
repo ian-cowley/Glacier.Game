@@ -9,6 +9,8 @@
     <Project Path="benchmarks/Glacier.Game.Benchmarks/Glacier.Game.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Glacier.Game.CityBuilder/Glacier.Game.CityBuilder.csproj" />
+    <Project Path="samples/Glacier.Game.CityViewer/Glacier.Game.CityViewer.csproj" />
     <Project Path="samples/Glacier.Game.Sample/Glacier.Game.Sample.csproj" />
   </Folder>
 </Solution>

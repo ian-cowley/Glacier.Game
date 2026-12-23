@@ -1,0 +1,6 @@
+# 37_harbour_ferry.sculta (Twin-deck inter-island ferry)
+_hp = [(-7.8,-1.9),(-5.5,-2.2),(3.8,-2.2),(6.5,-1.45),(8.0,0.0),(6.5,1.45),(3.8,2.2),(-5.5,2.2),(-7.8,1.9)]
+_body = union([extrude2d(_hp,0.0,1.25), box(10.8,3.65,1.35,z0=1.22,at=(-0.6,0,0)), box(9.4,3.85,0.22,z0=2.55,at=(-0.9,0,0)), box(4.4,3.0,1.15,z0=2.74,at=(0.9,0,0)), box(8.8,3.6,0.18,z0=3.92,at=(-1.3,0,0))] + [cyl(0.08,1.25,segs=8,z0=2.72,at=p) for p in [(-5.1,-1.55,0),(-5.1,1.55,0),(-2.9,-1.55,0),(-2.9,1.55,0)]])
+body = _body | mat("ferry_white", color=(0.95,0.95,0.93), metallic=0.08, roughness=0.35)
+accent = extrude2d(_hp,0.38,0.72) | scale(1.01,1.02,1.0) | mat("ferry_navy", color=(0.08,0.32,0.56), metallic=0.15, roughness=0.34)
+glass = (box(9.8,3.74,0.62,z0=1.68,at=(-0.6,0,0)) | add(box(4.48,3.08,0.62,z0=3.08,at=(0.9,0,0)))) | mat("ferry_glass", color=(0.08,0.18,0.28), metallic=0.45, roughness=0.12)

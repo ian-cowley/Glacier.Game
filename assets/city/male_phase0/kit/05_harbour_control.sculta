@@ -1,0 +1,26 @@
+# 05_harbour_control.sculta
+# 10 x 10 x 20 m port control building: concrete shaft, flared wrap-around
+# tinted observation deck, cantilevered roof cap, and radar mast.
+# Canonical Z-up, centered in XY, resting at z0 = 0.
+
+_plinth = box(10.0, 10.0, 3.2, z0=0.0)
+_shaft = box(5.4, 5.4, 10.4, z0=3.15)
+_flange = cone(3.8, 5.2, 1.85, segs=8, z0=13.45) | rot(0, 0, 22.5)
+_deck_floor = cyl(5.25, 0.65, segs=8, z0=15.2) | rot(0, 0, 22.5)
+_roof_cap = cone(5.6, 3.8, 1.05, segs=8, z0=17.65) | rot(0, 0, 22.5)
+
+concrete = _plinth | add(_shaft) | add(_flange) | add(_deck_floor) | add(_roof_cap)
+  | mat("tower_concrete", color=(0.86, 0.87, 0.88), metallic=0.05, roughness=0.62)
+
+# Flared tinted observation glass drum
+_obs_glass = cone(4.75, 5.05, 1.95, segs=8, z0=15.78) | rot(0, 0, 22.5)
+glass = _obs_glass | mat("tower_glass", color=(0.08, 0.24, 0.34), metallic=0.55, roughness=0.10)
+
+# Mullion/band accents & harbour radar mast
+_band = cyl(5.36, 0.22, segs=8, z0=15.5) | rot(0, 0, 22.5)
+_mast = cyl(0.18, 2.4, segs=12, z0=18.55)
+_radar_bar = box(2.4, 0.28, 0.24, z0=19.8)
+_beacon = sphere(0.22, segs=12, at=(0, 0, 20.9))
+steel = union([_band, _mast, _radar_bar])
+  | mat("tower_steel", color=(0.30, 0.36, 0.42), metallic=0.78, roughness=0.30)
+beacon = _beacon | mat("tower_beacon", color=(1.0, 0.28, 0.18), emissive=(1.0, 0.25, 0.15), emissive_strength=2.5, roughness=0.2)

@@ -1,0 +1,16 @@
+# 10_street_lamp.sculta
+# ~5.5 m coastal promenade lamp (z0 = 0).
+# Stepped base pedestal, tapered pole, curved arm, warm emissive lantern housing.
+
+_base1 = cyl(0.24, 0.22, segs=12, z0=0.0)
+_base2 = cyl(0.16, 0.65, segs=12, z0=0.20)
+_pole = cone(0.09, 0.055, 4.45, segs=12, z0=0.82)
+_arm = arc_tube(center=(0.38, 0, 5.15), rx=0.38, rz=0.32, start=180, end=0, r=0.045)
+_cap = cone(0.24, 0.06, 0.18, segs=12, z0=5.12, at=(0.76, 0, 0))
+post = union([_base1, _base2, _pole, _arm, _cap])
+  | mat("lamp_metal", color=(0.20, 0.24, 0.28), metallic=0.82, roughness=0.32)
+
+# Warm emissive lantern bulb
+_bulb = cyl(0.14, 0.26, segs=12, z0=4.88, at=(0.76, 0, 0))
+lamp = _bulb
+  | mat("lamp_glow", color=(1.0, 0.90, 0.68), emissive=(1.0, 0.85, 0.55), emissive_strength=3.0, roughness=0.18)

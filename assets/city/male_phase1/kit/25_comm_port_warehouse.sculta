@@ -1,0 +1,7 @@
+# 25_comm_port_warehouse.sculta (Harbour warehouse / market hall 15.0x11.0m)
+_hall = box(14.80, 10.80, 7.20, z0=0.0)
+_roof = loft([(7.10, [(-7.80,-5.80),(7.80,-5.80),(7.80,5.80),(-7.80,5.80)]), (9.50, [(-7.70,-0.4),(7.70,-0.4),(7.70,0.4),(-7.70,0.4)])], segs=12)
+facade = _hall | mat("facade_tint", color=(0.82, 0.87, 0.9), metallic=0.05, roughness=0.72)
+roof = _roof | mat("c09_corrugated", color=(0.82, 0.34, 0.28), metallic=0.35, roughness=0.48)
+_doors = [box(2.6, 0.25, 3.2, z0=0.05, at=(x, -5.48, 0)) for x in [-3.90, 3.90]]
+doors = union(_doors) | mat("c09_doors", color=(0.22, 0.26, 0.30), metallic=0.4, roughness=0.45)

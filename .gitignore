@@ -59,3 +59,28 @@ Thumbs.db
 # Scratch / working directories
 brain/
 scratch/
+
+# Pillar 19 procedural city generated caches, binaries, renders & machine-local Baku params
+assets/city/*/cache/
+assets/city/*/previews/
+assets/city/*/baku_export/
+assets/city/*/reel/
+assets/city/*/reel_*/
+assets/city/*/vfx/
+assets/city/*/*.glaciercity
+assets/city/*/*.mp4
+assets/city/*/*.png
+assets/city/*/*.cells.json
+assets/city/*/baku/*.blend
+assets/city/*/baku/*.blend1
+assets/city/*/baku/*.png
+assets/city/*/baku/*.cells.json
+assets/city/*/baku/params*.json
+assets/city/*/baku/fly_shot.json
+assets/city/*/baku/.ba-maintenance
+*.blend
+*.blend1
+*.vdb
+*.bfluid
+*.ba_mseq
+*.glaciercity

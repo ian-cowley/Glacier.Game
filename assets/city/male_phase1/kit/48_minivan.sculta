@@ -1,0 +1,4 @@
+# 48_minivan.sculta (Family/hotel minivan)
+body = box(4.6, 1.82, 1.48, z0=0.34) | mat("facade_tint", color=(0.92,0.93,0.94), metallic=0.25, roughness=0.32)
+glass = (box(3.4,1.88,0.56,z0=1.10,at=(-0.15,0,0)) | add(box(4.66,1.58,0.54,z0=1.10,at=(0,0,0)))) | mat("van_glass", color=(0.08,0.14,0.20), metallic=0.50, roughness=0.12)
+tires = union([cyl(0.34,0.26,segs=14,axis=y,at=p) for p in [(-1.42,-0.86,0.34),(-1.42,0.86,0.34),(1.42,-0.86,0.34),(1.42,0.86,0.34)]]) | mat("van_tire", color=(0.12,0.12,0.13), metallic=0.0, roughness=0.82)

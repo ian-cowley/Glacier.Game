@@ -1,0 +1,14 @@
+# 43_seaplane.sculta (Maldivian Twin Otter floatplane on twin pontoons)
+_f1 = box(8.6, 0.92, 0.68, z0=0.0, at=(0, -1.65, 0))
+_f2 = box(8.6, 0.92, 0.68, z0=0.0, at=(0,  1.65, 0))
+floats = _f1 | add(_f2) | mat("sp_floats", color=(0.94,0.95,0.96), metallic=0.18, roughness=0.32)
+_struts = [cyl(0.09, 1.9, segs=8, z0=0.55, at=p) for p in [(-1.4,-1.65,0),(-1.4,1.65,0),(1.4,-1.65,0),(1.4,1.65,0)]]
+_xbars = [box(0.24, 3.5, 0.16, z0=0.72, at=(-1.4,0,0)), box(0.24, 3.5, 0.16, z0=0.72, at=(1.4,0,0)), box(0.24, 3.5, 0.16, z0=2.12, at=(-1.4,0,0)), box(0.24, 3.5, 0.16, z0=2.12, at=(1.4,0,0))]
+_fus = box(10.8, 1.85, 1.85, z0=2.15, at=(-0.4, 0, 0))
+_wing = box(2.35, 16.4, 0.28, z0=3.92, at=(0.4, 0, 0))
+_tail_v = box(1.9, 0.22, 2.75, z0=3.65, at=(-5.2, 0, 0))
+_tail_h = box(1.3, 5.2, 0.20, z0=3.95, at=(-5.2, 0, 0))
+body = union([_fus, _wing, _tail_v, _tail_h] + _struts + _xbars) | mat("sp_body", color=(0.95,0.95,0.93), metallic=0.22, roughness=0.28)
+_eng = [cyl(0.45, 2.2, segs=12, axis=x, at=(0.9, y, 3.85)) for y in [-3.1, 3.1]]
+accent = union(_eng + [box(10.9, 1.92, 0.55, z0=2.45, at=(-0.4, 0, 0))]) | mat("sp_red_livery", color=(0.88,0.22,0.18), metallic=0.25, roughness=0.30)
+glass = box(1.8, 1.90, 0.65, z0=3.05, at=(3.0, 0, 0)) | mat("sp_glass", color=(0.08,0.16,0.24), metallic=0.60, roughness=0.10)

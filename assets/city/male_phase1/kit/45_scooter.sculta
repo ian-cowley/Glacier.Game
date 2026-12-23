@@ -1,0 +1,4 @@
+# 45_scooter.sculta (Male street scooter)
+_body = box(1.35, 0.52, 0.48, z0=0.34) | add(box(0.32, 0.50, 0.68, z0=0.36, at=(0.52, 0, 0))) | add(box(0.28, 0.66, 0.12, z0=1.02, at=(0.52, 0, 0)))
+body = _body | mat("facade_tint", color=(0.20,0.62,0.68), metallic=0.30, roughness=0.30)
+tires = (cyl(0.24, 0.14, segs=12, axis=y, at=(-0.56,0,0.24)) | add(cyl(0.24, 0.14, segs=12, axis=y, at=(0.56,0,0.24)))) | mat("sc_tire", color=(0.12,0.12,0.13), metallic=0.0, roughness=0.82)

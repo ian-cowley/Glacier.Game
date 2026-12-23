@@ -1,0 +1,32 @@
+# 28_landmark_mosque.sculta (Grand Islamic Centre landmark)
+_step1 = box(24.0, 24.0, 0.85, z0=0.0)
+_step2 = box(21.6, 21.6, 0.80, z0=0.80)
+_hall = box(18.0, 18.0, 8.2, z0=1.55)
+_arch_y_pos = [(-5.2,-8.9,0),(-1.7,-8.9,0),(1.7,-8.9,0),(5.2,-8.9,0),(-5.2,8.9,0),(-1.7,8.9,0),(1.7,8.9,0),(5.2,8.9,0)]
+_arch_x_pos = [(-8.9,-5.2,0),(-8.9,-1.7,0),(-8.9,1.7,0),(-8.9,5.2,0),(8.9,-5.2,0),(8.9,-1.7,0),(8.9,1.7,0),(8.9,5.2,0)]
+_parapet = box(18.8, 18.8, 1.35, z0=9.65) | cut(box(17.2, 17.2, 1.5, z0=9.85))
+_drum = cyl(6.1, 2.7, segs=36, z0=9.65)
+_min_base = box(3.5, 3.5, 10.2, z0=1.55, at=(8.6, -8.6, 0))
+_min_shaft = cyl(1.42, 14.5, segs=24, z0=11.65, at=(8.6, -8.6, 0))
+_min_b1 = pipe(2.12, 0.9, 0.6) | move(8.6, -8.6, 18.6)
+_min_b2 = pipe(1.92, 0.8, 0.55) | move(8.6, -8.6, 24.4)
+_min_top = cyl(1.05, 2.6, segs=24, z0=26.0, at=(8.6, -8.6, 0))
+marble = _step1 | add(_step2) | add(_hall)
+  | cut(box(2.2, 0.95, 4.8, z0=1.9), at=_arch_y_pos)
+  | cut(box(0.95, 2.2, 4.8, z0=1.9), at=_arch_x_pos)
+  | add(_parapet) | add(_drum) | add(_min_base) | add(_min_shaft) | add(_min_b1) | add(_min_b2) | add(_min_top)
+  | mat("mosque_marble", color=(0.95, 0.94, 0.91), metallic=0.0, roughness=0.36)
+
+_dome_pts = [(0.0,12.2),(5.85,12.2),(6.1,13.5),(5.85,15.0),(5.05,16.6),(3.75,18.0),(2.1,19.1),(0.7,19.9),(0.0,20.5)]
+_dome = revolve(_dome_pts, segs=40)
+_finial = cyl(0.16, 2.6, segs=12, z0=20.2) | add(sphere(0.36, segs=14, at=(0,0,21.3))) | add(sphere(0.24, segs=12, at=(0,0,22.2)))
+_mcap = cone(1.15, 0.08, 2.2, segs=24, z0=28.55, at=(8.6,-8.6,0))
+_mfin = cyl(0.09, 1.3, segs=10, z0=30.3, at=(8.6,-8.6,0)) | add(sphere(0.20, segs=10, at=(8.6,-8.6,31.2)))
+gold = _dome | add(_finial) | add(_mcap) | add(_mfin)
+  | mat("mosque_gold", color=(0.95, 0.73, 0.22), metallic=0.90, roughness=0.18)
+
+_wy_pos = [(-5.2,-8.55,0),(-1.7,-8.55,0),(1.7,-8.55,0),(5.2,-8.55,0),(-5.2,8.55,0),(-1.7,8.55,0),(1.7,8.55,0),(5.2,8.55,0)]
+_wx_pos = [(-8.55,-5.2,0),(-8.55,-1.7,0),(-8.55,1.7,0),(-8.55,5.2,0),(8.55,-5.2,0),(8.55,-1.7,0),(8.55,1.7,0),(8.55,5.2,0)]
+_ring = pipe(6.2, 5.95, 0.6) | move(0, 0, 11.6)
+bronze = union([box(2.0, 0.2, 4.5, z0=2.0, at=p) for p in _wy_pos] + [box(0.2, 2.0, 4.5, z0=2.0, at=p) for p in _wx_pos] + [_ring])
+  | mat("mosque_bronze", color=(0.24, 0.18, 0.12), metallic=0.55, roughness=0.35)

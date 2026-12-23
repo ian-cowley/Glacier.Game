@@ -1,0 +1,16 @@
+# 29_landmark_ministry_tower.sculta (Modern tiered glass civic tower)
+_podium = box(20.0, 16.0, 6.2, z0=0.0)
+_mid = box(14.5, 12.5, 22.0, z0=6.15)
+_top = box(10.8, 10.2, 12.0, z0=28.1)
+_cap = box(11.6, 11.0, 1.2, z0=40.0)
+_helipad = cyl(4.2, 0.35, segs=24, z0=41.15)
+glass = _mid | add(_top) | mat("min_tower_glass", color=(0.09, 0.29, 0.42), metallic=0.68, roughness=0.08)
+_fins = [box(0.38, 13.0, 22.2, z0=6.15, at=(x, 0, 0)) for x in [-6.8, -3.4, 0.0, 3.4, 6.8]]
+_bands = [box(15.0, 13.0, 0.36, z0=z) for z in [10.0, 14.0, 18.0, 22.0, 26.0]]
+_tbands = [box(11.3, 10.7, 0.34, z0=z) for z in [31.5, 35.0, 38.5]]
+structure = union([_podium, _cap, _helipad] + _fins + _bands + _tbands)
+  | mat("min_tower_concrete", color=(0.90, 0.91, 0.93), metallic=0.12, roughness=0.45)
+_spire = cyl(0.22, 6.5, segs=12, z0=41.1, at=(4.2, 3.8, 0))
+_beacon = sphere(0.32, segs=12, at=(4.2, 3.8, 47.7))
+mast = _spire | mat("min_tower_steel", color=(0.35, 0.40, 0.46), metallic=0.80, roughness=0.28)
+beacon = _beacon | mat("min_tower_beacon", color=(1.0, 0.24, 0.16), emissive=(1.0, 0.22, 0.14), emissive_strength=3.0)

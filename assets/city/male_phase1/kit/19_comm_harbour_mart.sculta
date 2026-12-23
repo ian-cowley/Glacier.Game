@@ -1,0 +1,15 @@
+# 19_comm_harbour_mart.sculta (Waterfront commercial block 10.5x8.5m, 4F)
+_body = box(10.30, 8.30, 13.10, z0=0.0)
+facade = _body | cut(box(9.30, 0.52, 1.80), at=[(0.00,-4.13,5.35), (0.00,-4.13,8.45), (0.00,-4.13,11.55), (0.00,4.13,5.35), (0.00,4.13,8.45), (0.00,4.13,11.55)]) | cut(box(9.10, 0.6, 2.95, z0=0.1, at=(0, -4.15, 0)))
+  | mat("facade_tint", color=(0.72, 0.84, 0.8), metallic=0.0, roughness=0.64)
+_gp = [box(9.24, 0.16, 1.74, at=p) for p in [(0.00,-3.93,5.35), (0.00,-3.93,8.45), (0.00,-3.93,11.55), (0.00,3.93,5.35), (0.00,3.93,8.45), (0.00,3.93,11.55)]]
+_gs = box(9.04, 0.16, 2.90, z0=0.12, at=(0, -3.93, 0))
+windows = union(_gp + [_gs]) | mat("c03_glass", color=(0.08, 0.22, 0.30), metallic=0.45, roughness=0.10)
+_awning = box(10.80, 2.0, 0.22) | rot(10, 0, 0) | move(0, -4.95, 3.25)
+awning = _awning | mat("c03_awning", color=(0.24, 0.54, 0.36), metallic=0.05, roughness=0.52)
+_sign = box(10.64, 0.36, 0.88, z0=3.52, at=(0, -4.27, 0))
+signage = _sign | mat("c03_sign", color=(0.88, 0.62, 0.16), metallic=0.1, roughness=0.42)
+_parapet = box(10.70, 8.70, 0.85, z0=13.05) | cut(box(9.85, 7.85, 1.0, z0=13.22))
+_cols = [box(0.26, 0.26, 1.9, z0=13.05, at=p) for p in [(-3.57,-2.21,0),(-3.57,2.21,0),(0,-2.21,0),(0,2.21,0),(3.57,-2.21,0),(3.57,2.21,0)]]
+_beams = [box(7.56, 0.18, 0.16, z0=14.85, at=(0, y, 0)) for y in [-2.21, 0.0, 2.21]]
+trim = union([_parapet] + _cols + _beams) | mat("c03_trim", color=(0.94, 0.94, 0.92), metallic=0.0, roughness=0.55)

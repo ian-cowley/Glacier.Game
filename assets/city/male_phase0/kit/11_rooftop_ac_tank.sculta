@@ -1,0 +1,24 @@
+# 11_rooftop_ac_tank.sculta
+# 2.6 x 1.6 x 1.5 m rooftop utility cluster (z0 = 0).
+# Cylindrical blue water tank on small stand + twin beige AC condenser boxes with vent recess.
+
+_stand = box(1.12, 1.12, 0.28, z0=0.0, at=(-0.68, 0, 0))
+stand = _stand | mat("roof_stand", color=(0.36, 0.38, 0.40), metallic=0.45, roughness=0.55)
+
+_tank = cyl(0.52, 1.12, segs=18, z0=0.26, at=(-0.68, 0, 0))
+  | add(cyl(0.22, 0.16, segs=12, z0=1.36, at=(-0.68, 0, 0)))
+tank = _tank | mat("roof_water_tank", color=(0.14, 0.44, 0.72), metallic=0.05, roughness=0.44)
+
+# Twin beige AC condenser units with front vent recess
+_ac1 = box(0.95, 0.58, 0.72, z0=0.0, at=(0.68, -0.38, 0))
+  | cut(cyl(0.22, 0.18, segs=14, axis=y, at=(0.68, -0.66, 0.36)))
+_ac2 = box(0.95, 0.58, 0.72, z0=0.0, at=(0.68, 0.38, 0))
+  | cut(cyl(0.22, 0.18, segs=14, axis=y, at=(0.68, 0.66, 0.36)))
+ac = _ac1 | add(_ac2)
+  | mat("roof_ac_beige", color=(0.82, 0.80, 0.74), metallic=0.18, roughness=0.52)
+
+# Dark fan grilles inside vent recesses
+_fan1 = cyl(0.20, 0.08, segs=12, axis=y, at=(0.68, -0.58, 0.36))
+_fan2 = cyl(0.20, 0.08, segs=12, axis=y, at=(0.68, 0.58, 0.36))
+vents = _fan1 | add(_fan2)
+  | mat("roof_ac_vent", color=(0.16, 0.18, 0.20), metallic=0.35, roughness=0.60)

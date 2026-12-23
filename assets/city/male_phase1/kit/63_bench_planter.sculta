@@ -1,0 +1,3 @@
+# 63_bench_planter.sculta (Promenade concrete bench & shrub planter)
+planter = box(2.2, 0.85, 0.58, z0=0.0) | mat("pl_conc", color=(0.82,0.80,0.76), metallic=0.0, roughness=0.78)
+bush = union([icosphere(0.46,subdiv=1,at=(-0.62,0,0.78)), icosphere(0.50,subdiv=1,at=(0.0,0,0.84)), icosphere(0.45,subdiv=1,at=(0.62,0,0.76))]) | mat("pl_bush", color=(0.18,0.52,0.22), metallic=0.0, roughness=0.72)

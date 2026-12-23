@@ -1,0 +1,10 @@
+# 32_landmark_pavilion.sculta (Waterfront Republic Monument Pavilion)
+_plinth = box(14.0, 14.0, 1.2, z0=0.0)
+_step = box(12.2, 12.2, 0.65, z0=1.15)
+_cols = [cyl(0.45, 6.0, segs=12, z0=1.75, at=p) for p in [(-4.8,-4.8,0),(4.8,-4.8,0),(-4.8,4.8,0),(4.8,4.8,0),(0,-4.8,0),(0,4.8,0),(-4.8,0,0),(4.8,0,0)]]
+_entab = box(12.6, 12.6, 0.9, z0=7.65)
+stone = union([_plinth, _step, _entab] + _cols) | mat("pav_stone", color=(0.94, 0.92, 0.88), metallic=0.0, roughness=0.42)
+_roof = cone(8.8, 0.5, 3.6, segs=4, z0=8.5) | rot(0, 0, 45)
+roof = _roof | mat("pav_teal_roof", color=(0.10, 0.48, 0.54), metallic=0.25, roughness=0.38)
+_monument = cyl(1.2, 3.2, segs=16, z0=1.75) | add(sphere(0.95, segs=14, at=(0,0,5.2)))
+gold = _monument | mat("pav_gold", color=(0.94, 0.72, 0.22), metallic=0.88, roughness=0.22)

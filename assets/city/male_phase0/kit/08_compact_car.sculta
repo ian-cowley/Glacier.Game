@@ -1,0 +1,23 @@
+# 08_compact_car.sculta
+# 4.0 x 1.7 x 1.45 m compact tropical city car (z0 = 0).
+# Lower body uses facade_tint for per-instance color variety, upper cabin dark glass,
+# 4 wheel cylinders (axis=y across width so rolling axis is lateral).
+
+_lower = box(4.0, 1.66, 0.56, z0=0.28)
+_upper = box(2.15, 1.46, 0.58, z0=0.82, at=(-0.2, 0, 0))
+_roof = box(1.98, 1.40, 0.08, z0=1.37, at=(-0.2, 0, 0))
+
+body = _lower | add(_upper) | add(_roof)
+  | mat("facade_tint", color=(0.86, 0.32, 0.28), metallic=0.32, roughness=0.32)
+
+# Dark tinted cabin windows wrapped around upper greenhouse
+_win_side = box(1.92, 1.50, 0.44, z0=0.88, at=(-0.2, 0, 0))
+_win_front_back = box(2.20, 1.28, 0.42, z0=0.88, at=(-0.2, 0, 0))
+glass = _win_side | add(_win_front_back)
+  | mat("car_glass", color=(0.09, 0.13, 0.18), metallic=0.45, roughness=0.12)
+
+# 4 wheels touching z0 = 0
+_wheel_pos = [(-1.22, -0.78, 0.31), (-1.22, 0.78, 0.31), (1.22, -0.78, 0.31), (1.22, 0.78, 0.31)]
+wheels = [cyl(0.31, 0.24, segs=16, axis=y, at=p) for p in _wheel_pos]
+tires = union(wheels)
+  | mat("car_tire", color=(0.12, 0.12, 0.13), metallic=0.0, roughness=0.82)

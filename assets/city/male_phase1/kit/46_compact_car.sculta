@@ -1,0 +1,4 @@
+# 46_compact_car.sculta (Compact city car)
+body = (box(4.0,1.66,0.56,z0=0.28) | add(box(2.15,1.46,0.58,z0=0.82,at=(-0.2,0,0))) | add(box(1.98,1.40,0.08,z0=1.37,at=(-0.2,0,0)))) | mat("facade_tint", color=(0.86,0.32,0.28), metallic=0.32, roughness=0.32)
+glass = (box(1.92,1.50,0.44,z0=0.88,at=(-0.2,0,0)) | add(box(2.20,1.28,0.42,z0=0.88,at=(-0.2,0,0)))) | mat("car_glass", color=(0.09,0.13,0.18), metallic=0.45, roughness=0.12)
+tires = union([cyl(0.31,0.24,segs=16,axis=y,at=p) for p in [(-1.22,-0.78,0.31),(-1.22,0.78,0.31),(1.22,-0.78,0.31),(1.22,0.78,0.31)]]) | mat("car_tire", color=(0.12,0.12,0.13), metallic=0.0, roughness=0.82)

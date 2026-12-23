@@ -1,0 +1,25 @@
+# 07_harbour_ferry.sculta
+# 16 x 4.5 x 4.2 m twin-deck inter-island ferry (z0 = 0).
+# Sleek white hull, tinted bridge windows, upper canopy roof.
+
+_hull_pts = [
+    (-7.8, -1.9), (-5.5, -2.2), (3.8, -2.2), (6.5, -1.45), (8.0, 0.0),
+    (6.5, 1.45), (3.8, 2.2), (-5.5, 2.2), (-7.8, 1.9)
+]
+_hull = extrude2d(_hull_pts, 0.0, 1.25)
+_lower_cab = box(10.8, 3.65, 1.35, z0=1.22, at=(-0.6, 0, 0))
+_upper_deck = box(9.4, 3.85, 0.22, z0=2.55, at=(-0.9, 0, 0))
+_bridge = box(4.4, 3.0, 1.15, z0=2.74, at=(0.9, 0, 0))
+_canopy = box(8.8, 3.6, 0.18, z0=3.92, at=(-1.3, 0, 0))
+_canopy_posts = [cyl(0.08, 1.25, segs=8, z0=2.72, at=p) for p in [(-5.1, -1.55, 0), (-5.1, 1.55, 0), (-2.9, -1.55, 0), (-2.9, 1.55, 0)]]
+
+body = union([_hull, _lower_cab, _upper_deck, _bridge, _canopy] + _canopy_posts)
+  | mat("ferry_white", color=(0.95, 0.95, 0.93), metallic=0.08, roughness=0.35)
+
+_band = extrude2d(_hull_pts, 0.38, 0.72) | scale(1.01, 1.02, 1.0)
+accent = _band | mat("ferry_navy", color=(0.08, 0.32, 0.56), metallic=0.15, roughness=0.34)
+
+_win_lower = box(9.8, 3.74, 0.62, z0=1.68, at=(-0.6, 0, 0))
+_win_bridge = box(4.48, 3.08, 0.62, z0=3.08, at=(0.9, 0, 0))
+glass = _win_lower | add(_win_bridge)
+  | mat("ferry_glass", color=(0.08, 0.18, 0.28), metallic=0.45, roughness=0.12)
