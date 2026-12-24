@@ -10,7 +10,7 @@ using Glacier.Desktop.Windowing;
 
 /// <summary>
 /// Hardware GPU-instanced 3D city renderer targeting <see cref="IGpuSwapchain"/>
-/// (Direct3D 12 DXIL and Vulkan SPIR-V) with a 3-pass pipeline:
+/// (Direct3D 12 DXIL, Vulkan SPIR-V, and Apple Silicon Metal MSL) with a 3-pass pipeline:
 /// <list type="number">
 ///   <item>Opaque city + animated Gerstner ocean into offscreen <c>SceneColor</c> + <c>D32_SFLOAT</c> depth.</item>
 ///   <item>Alpha-blended volumetric blackbody flames/smoke into <c>SceneColor</c>, and depth-tested heat plumes into <c>HeatMask</c>.</item>
@@ -154,6 +154,31 @@ public sealed unsafe partial class GpuMeshInstancedRenderer : IDisposable
     private int _vkFrameSlot;
     private int _vkCachedFormat;
 
+    // Apple Metal state
+    private IntPtr _mtlDevice;
+    private IntPtr _mtlQueue;
+    private IntPtr _mtlLibrary;
+    private IntPtr _mtlShadowPso;
+    private IntPtr _mtlCityPso;
+    private IntPtr _mtlFlamePso;
+    private IntPtr _mtlHeatPso;
+    private IntPtr _mtlPostPso;
+    private IntPtr _mtlDepthReadWrite;
+    private IntPtr _mtlDepthReadOnly;
+    private IntPtr _mtlDepthDisabled;
+    private IntPtr _mtlShadowTex;
+    private IntPtr _mtlDepthTex;
+    private IntPtr _mtlSceneColorTex;
+    private IntPtr _mtlHeatMaskTex;
+    private IntPtr _mtlVertexBuffer;
+    private IntPtr _mtlIndexBuffer;
+    private IntPtr[] _mtlInstanceBuffers = [];
+    private IntPtr[] _mtlInstanceMapped = [];
+    private IntPtr[] _mtlVfxBuffers = [];
+    private IntPtr[] _mtlVfxMapped = [];
+    private IntPtr[] _mtlSlotCmdBufs = [];
+    private int _mtlFrameSlot;
+
     public int Width => _width;
     public int Height => _height;
     public bool IsGpuAccelerated => true;
@@ -162,6 +187,7 @@ public sealed unsafe partial class GpuMeshInstancedRenderer : IDisposable
     {
         SwapchainBackend.Direct3D12 => "Direct3D 12 Native GPU (DXIL D32F + 2K Shadows + Water/Flame/Heat)",
         SwapchainBackend.Vulkan => "Vulkan Native GPU (SPIR-V D32F + 2K Shadows + Water/Flame/Heat)",
+        SwapchainBackend.Metal => "Apple Metal Native GPU (MSL D32F + 2K Shadows + Water/Flame/Heat)",
         _ => _backend.ToString()
     };
 
@@ -187,8 +213,10 @@ public sealed unsafe partial class GpuMeshInstancedRenderer : IDisposable
         _maxInstances = Math.Max(64, maxInstancesPerFrame);
         _maxVfxParticles = Math.Max(64, maxVfxParticles);
 
-        if (_backend != SwapchainBackend.Direct3D12 && _backend != SwapchainBackend.Vulkan)
-            throw new PlatformNotSupportedException($"GpuMeshInstancedRenderer requires a Direct3D12 or Vulkan IGpuSwapchain (got {_backend}).");
+        if (_backend != SwapchainBackend.Direct3D12 && _backend != SwapchainBackend.Vulkan && _backend != SwapchainBackend.Metal)
+            throw new PlatformNotSupportedException($"GpuMeshInstancedRenderer requires a Direct3D12, Vulkan, or Metal IGpuSwapchain (got {_backend}).");
+        if (_backend == SwapchainBackend.Metal && !OperatingSystem.IsMacOS())
+            throw new PlatformNotSupportedException("Metal GpuMeshInstancedRenderer backend is only supported on macOS.");
         if (swapchain.NativeDevice == IntPtr.Zero || swapchain.NativeQueue == IntPtr.Zero)
             throw new PlatformNotSupportedException($"Swapchain backend {_backend} does not expose a native GPU device/queue.");
 
@@ -203,8 +231,10 @@ public sealed unsafe partial class GpuMeshInstancedRenderer : IDisposable
         {
             if (_backend == SwapchainBackend.Direct3D12)
                 InitializeD3D12();
-            else
+            else if (_backend == SwapchainBackend.Vulkan)
                 InitializeVulkan();
+            else if (OperatingSystem.IsMacOS())
+                InitializeMetal();
         }
         catch
         {
@@ -254,11 +284,15 @@ public sealed unsafe partial class GpuMeshInstancedRenderer : IDisposable
             WaitAllD3D12Fences();
             RecreateD3D12OffscreenTargets();
         }
-        else
+        else if (_backend == SwapchainBackend.Vulkan)
         {
             if (_vkDeviceWaitIdle != null) _vkDeviceWaitIdle(_vkDevice);
             DestroyVulkanPostFramebuffers();
             RecreateVulkanOffscreenTargets();
+        }
+        else if (_backend == SwapchainBackend.Metal && OperatingSystem.IsMacOS())
+        {
+            RecreateMetalOffscreenTargets();
         }
     }
 
@@ -437,11 +471,15 @@ public sealed unsafe partial class GpuMeshInstancedRenderer : IDisposable
                 WaitAllD3D12Fences();
                 RecreateD3D12OffscreenTargets();
             }
-            else
+            else if (_backend == SwapchainBackend.Vulkan)
             {
                 if (_vkDeviceWaitIdle != null) _vkDeviceWaitIdle(_vkDevice);
                 DestroyVulkanPostFramebuffers();
                 RecreateVulkanOffscreenTargets();
+            }
+            else if (_backend == SwapchainBackend.Metal && OperatingSystem.IsMacOS())
+            {
+                RecreateMetalOffscreenTargets();
             }
         }
 
@@ -450,8 +488,10 @@ public sealed unsafe partial class GpuMeshInstancedRenderer : IDisposable
 
         if (_backend == SwapchainBackend.Direct3D12)
             RenderAndPresentD3D12(in target, shot);
-        else
+        else if (_backend == SwapchainBackend.Vulkan)
             RenderAndPresentVulkan(in target);
+        else if (_backend == SwapchainBackend.Metal && OperatingSystem.IsMacOS())
+            RenderAndPresentMetal(in target, shot);
 
         _swapchain.PresentNativeTarget(vsyncOverride ?? Vsync);
         TotalFramesPresented++;
@@ -540,6 +580,8 @@ public sealed unsafe partial class GpuMeshInstancedRenderer : IDisposable
             DisposeD3D12();
         else if (_backend == SwapchainBackend.Vulkan)
             DisposeVulkan();
+        else if (_backend == SwapchainBackend.Metal && OperatingSystem.IsMacOS())
+            DisposeMetal();
 
         if (_frameInstances != null) { NativeMemory.AlignedFree(_frameInstances); _frameInstances = null; }
         if (_frameFlames != null) { NativeMemory.AlignedFree(_frameFlames); _frameFlames = null; }

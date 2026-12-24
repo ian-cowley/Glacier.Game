@@ -33,6 +33,7 @@ v2.0.0: GPU-driven D3D12/Vulkan GpuSpriteRenderer, parallel ECS DAG scheduler wi
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <EmbeddedResource Include="Kernels\Compiled\*" />
+    <EmbeddedResource Include="Kernels\city_metal.metal" />
   </ItemGroup>
 
   <ItemGroup>
