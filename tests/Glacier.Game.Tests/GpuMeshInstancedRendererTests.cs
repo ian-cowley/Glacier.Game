@@ -8,7 +8,9 @@ using System.Runtime.CompilerServices;
 using Glacier.Desktop.Windowing;
 using Glacier.Desktop.Windowing.Platform;
 using Glacier.Desktop.Windowing.Platform.Headless;
+using Glacier.Desktop.Windowing.Platform.Mac;
 using Glacier.Desktop.Windowing.Swapchain.D3D12;
+using Glacier.Desktop.Windowing.Swapchain.Metal;
 using Glacier.Desktop.Windowing.Swapchain.Vulkan;
 using Glacier.Game.Rendering;
 using Glacier.Game.WorldGen;
@@ -203,6 +205,91 @@ public sealed class GpuMeshInstancedRendererTests
                 Assert.True(vkRenderer.LastFrameDrawCalls <= 192);
             }
         }
+    }
+
+    [Fact]
+    public void CityMetalShader_PassesMslStaticInvariants_AndIsolatesNonMacOS()
+    {
+        var asm = typeof(GpuMeshInstancedRenderer).Assembly;
+        string? resName = Array.Find(asm.GetManifestResourceNames(), n => n.EndsWith("city_metal.metal", StringComparison.OrdinalIgnoreCase));
+        Assert.NotNull(resName);
+        using Stream stream = asm.GetManifestResourceStream(resName!)!;
+        using var reader = new StreamReader(stream);
+        string msl = reader.ReadToEnd();
+        Assert.False(string.IsNullOrWhiteSpace(msl));
+        Assert.DoesNotContain("double", msl, StringComparison.Ordinal);
+        Assert.Contains("packed_float3", msl, StringComparison.Ordinal);
+
+        string[] entryPoints =
+        [
+            "city_shadow_vs",
+            "city_inst_vs",
+            "city_inst_ps",
+            "city_vfx_vs",
+            "city_vfx_flame_ps",
+            "city_vfx_heat_ps",
+            "city_post_vs",
+            "city_post_ps"
+        ];
+        foreach (string ep in entryPoints)
+            Assert.Contains(ep, msl, StringComparison.Ordinal);
+
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Throws<PlatformNotSupportedException>(() =>
+                new GpuMeshInstancedRenderer(new StubSwapchain(SwapchainBackend.Metal, new IntPtr(1), new IntPtr(2))));
+        }
+    }
+
+    [Fact]
+    [Trait("Hardware", "Metal")]
+    public void GpuMeshInstancedRenderer_Metal_RendersRealCityMultiFrame_Under192DrawCalls()
+    {
+        if (!OperatingSystem.IsMacOS() || !MetalSwapchain.IsSupported) return;
+
+        using var window = WindowFactory.CreateWindow(new WindowOptions { Title = "GlacierCity3DMetalTest", Width = 512, Height = 512, IsVisible = false });
+        if (window is HeadlessWindow || window.NativeHandle == IntPtr.Zero) return;
+
+        CityData city = CityParcelGenerator.Generate(CityBlueprint.CreateMaleMaldivesPhase0(1901));
+        using Mesh3D skyMesh = CityGeometryBuilder.CreateSkyDomeMesh();
+        using Mesh3D boxMesh = CityGeometryBuilder.CreateBaseAlignedBox(8f, 16f, 8f, Color32.White, tintMask: 1f);
+        using Mesh3D oceanMesh = CityGeometryBuilder.CreateAnimatedOceanMesh(gridCells: 32, innerHalfExtent: 1200f, outerHalfExtent: 8000f);
+        using Mesh3D islandMesh = CityGeometryBuilder.CreateIslandAndRoadsMesh(city);
+        var vfx = new CityVfxSystem(flameParticles: 256, heatParticles: 128, seed: 909);
+        var flames = new VfxParticle3D[vfx.FlameCount];
+        var heat = new VfxParticle3D[vfx.HeatCount];
+        vfx.Step(1f / 60f, flames, heat);
+
+        var instBuf = new MeshInstance3D[Math.Min(city.Instances.Count, 4096)];
+        for (int i = 0; i < instBuf.Length; i++)
+            instBuf[i] = MeshInstance3D.FromZUpInstance(city.Instances[i]);
+        MeshInstance3D[] terrainInst = [new MeshInstance3D(Vector3.Zero, Quaternion.Identity, Vector3.One, 0xFFFFFFFFu)];
+
+        var cam = new Camera3D(new Vector3(-300f, 180f, -380f), new Vector3(0f, 10f, 0f), 1f, 55f, 1f, 12000f);
+        var sun = new Vector3(-0.6f, 0.45f, 0.65f);
+        var sky = new Color32(142, 198, 236, 255);
+
+        IntPtr layer = window is CocoaWindow cw && cw.MetalLayer != IntPtr.Zero ? cw.MetalLayer : window.NativeHandle;
+        using var mtlSwap = new MetalSwapchain(layer, new SwapchainDescription(512, 512, BufferCount: 2, EnableHdr: false, LowLatencyWaitable: false));
+        using var renderer = new GpuMeshInstancedRenderer(mtlSwap, maxInstancesPerFrame: 16384);
+        int skyId = renderer.RegisterMesh(skyMesh);
+        int oceanId = renderer.RegisterMesh(oceanMesh);
+        int islandId = renderer.RegisterMesh(islandMesh);
+        int boxId = renderer.RegisterMesh(boxMesh);
+
+        for (int f = 0; f < 4; f++)
+        {
+            renderer.BeginFrame(in cam, sun, sky, 0.0005f, timeSeconds: f / 60f);
+            renderer.SubmitInstances(skyId, terrainInst, flags: 4u);
+            renderer.SubmitInstances(oceanId, terrainInst, flags: 2u);
+            renderer.SubmitInstances(islandId, terrainInst, flags: 1u);
+            renderer.SubmitInstances(boxId, instBuf);
+            renderer.SubmitVfxParticles(flames, heat, heatStrength: 0.018f);
+            renderer.EndFrameAndPresent(vsyncOverride: false);
+        }
+
+        Assert.Equal(4L, renderer.TotalFramesPresented);
+        Assert.True(renderer.LastFrameDrawCalls <= 192);
     }
 
     private sealed class StubSwapchain(SwapchainBackend backend, IntPtr dev, IntPtr queue) : IGpuSwapchain

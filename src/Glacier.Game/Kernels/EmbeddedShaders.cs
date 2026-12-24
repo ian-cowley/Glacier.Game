@@ -40,4 +40,10 @@ internal static class EmbeddedShaders
             return null;
         }
     }
+
+    internal static string LoadCityMetalShaderSource()
+    {
+        byte[] bytes = LoadResource("city_metal.metal");
+        return System.Text.Encoding.UTF8.GetString(bytes);
+    }
 }

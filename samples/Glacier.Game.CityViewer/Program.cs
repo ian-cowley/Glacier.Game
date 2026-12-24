@@ -8,7 +8,9 @@ using Glacier.Desktop.Windowing;
 using Glacier.Desktop.Windowing.Input;
 using Glacier.Desktop.Windowing.Platform;
 using Glacier.Desktop.Windowing.Platform.Headless;
+using Glacier.Desktop.Windowing.Platform.Mac;
 using Glacier.Desktop.Windowing.Swapchain.D3D12;
+using Glacier.Desktop.Windowing.Swapchain.Metal;
 using Glacier.Desktop.Windowing.Swapchain.Vulkan;
 using Glacier.Game.Rendering;
 using Glacier.Game.WorldGen;
@@ -39,7 +41,10 @@ const int VK_T = 0x54;
 const int VK_W = 0x57;
 
 bool isBench = args.Any(a => a.Equals("--bench", StringComparison.OrdinalIgnoreCase));
-bool useVulkan = args.Any(a => a.Equals("--vulkan", StringComparison.OrdinalIgnoreCase));
+bool useMetal = OperatingSystem.IsMacOS() || args.Any(a => a.Equals("--metal", StringComparison.OrdinalIgnoreCase));
+bool useVulkan = !useMetal && (OperatingSystem.IsLinux() || args.Any(a => a.Equals("--vulkan", StringComparison.OrdinalIgnoreCase)));
+string backendLabel = useMetal ? "Apple Metal (MSL)" : useVulkan ? "Vulkan (SPIR-V)" : "Direct3D 12 (DXIL)";
+string backendShort = useMetal ? "Metal" : useVulkan ? "Vulkan" : "D3D12";
 string? screenshotPath = null;
 string? recordFramesDir = null;
 int benchFrames = 120;
@@ -63,7 +68,7 @@ string bundlePath = File.Exists(phase1Bundle) ? phase1Bundle : phase0Bundle;
 
 Console.WriteLine("=== Glacier.Game.CityViewer (Pillar 19 Phase 2c — Shadows + Free-Fly + XPBD Physics) ===");
 Console.WriteLine($"Mode       : {(isBench ? $"Benchmark ({width}x{height}, {benchFrames} frames)" : $"Interactive ({width}x{height})")}");
-Console.WriteLine($"Backend    : {(useVulkan ? "Vulkan (SPIR-V)" : "Direct3D 12 (DXIL)")}");
+Console.WriteLine($"Backend    : {backendLabel}");
 Console.WriteLine($"Bundle     : {bundlePath}");
 if (!isBench)
 {
@@ -124,7 +129,7 @@ Console.WriteLine($"Loaded     : {bp.Archetypes.Count} archetypes, {city.Buildin
 
 using var window = WindowFactory.CreateWindow(new WindowOptions
 {
-    Title = $"Glacier.Game — Malé, Maldives ({(useVulkan ? "Vulkan" : "D3D12")})",
+    Title = $"Glacier.Game — Malé, Maldives ({backendShort})",
     Width = width,
     Height = height,
     IsVisible = !isBench
@@ -141,9 +146,13 @@ bool running = true;
 window.InputReceived += evt => input.OnInput(in evt);
 window.Closing += () => running = false;
 
-IGpuSwapchain swapchain = useVulkan
-    ? new VulkanSwapchain(window, new SwapchainDescription(width, height, BufferCount: 2))
-    : new D3D12Swapchain(window.NativeHandle, new SwapchainDescription(width, height, BufferCount: 2, EnableHdr: false, LowLatencyWaitable: false));
+IGpuSwapchain swapchain = useMetal
+    ? new MetalSwapchain(
+        window is CocoaWindow cw && cw.MetalLayer != IntPtr.Zero ? cw.MetalLayer : window.NativeHandle,
+        new SwapchainDescription(width, height, BufferCount: 2, EnableHdr: false, LowLatencyWaitable: false))
+    : useVulkan
+        ? new VulkanSwapchain(window, new SwapchainDescription(width, height, BufferCount: 2))
+        : new D3D12Swapchain(window.NativeHandle, new SwapchainDescription(width, height, BufferCount: 2, EnableHdr: false, LowLatencyWaitable: false));
 
 using (swapchain)
 using (var renderer = new GpuMeshInstancedRenderer(swapchain, maxInstancesPerFrame: 262_144))
